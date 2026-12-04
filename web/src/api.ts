@@ -405,6 +405,8 @@ export interface AppState {
   items: number;
   scanRunning: boolean;
   reviewOpen: number;
+  /** Waiting on "From your reader"; null while no sync server is connected (the page is hidden). */
+  readerWaiting?: number | null;
   healthProblems: number;
   lookupsRunning: boolean;
 }

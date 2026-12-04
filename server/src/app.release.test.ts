@@ -180,6 +180,15 @@ describe('restore regression across every table (§16)', () => {
        VALUES ('invented-change', ?, 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'CrossPoint', 1796313600, 0.4,
          '{"progress":"not_started"}', '{"progress":"halfway"}', '2026-12-04T00:00:00.000Z', NULL)`,
     ).run(one(db, 'SELECT id FROM items LIMIT 1'));
+    // Reading devices (028): an owner's match and a "Not yet", as the From your reader page leaves them.
+    db.prepare(
+      `INSERT INTO reader_matches (document, item_id, answer, answered_at, batch_id)
+       VALUES ('b2c3d4e5f60718293a4b5c6d7e8f90a1', ?, 'same', '2026-12-04T00:00:00.000Z', 'invented-batch')`,
+    ).run(one(db, 'SELECT id FROM items LIMIT 1'));
+    db.prepare(
+      `INSERT INTO reader_finish_answers (item_id, answer, read_at, answered_at, batch_id)
+       VALUES (?, 'not_yet', 1796313600, '2026-12-04T00:00:00.000Z', NULL)`,
+    ).run(one(db, 'SELECT id FROM items LIMIT 1 OFFSET 1'));
 
     // Guard: a new table must get a row here too, or this test would prove nothing about it.
     const empty = BACKUP_TABLES.filter(

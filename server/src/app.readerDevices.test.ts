@@ -651,3 +651,276 @@ describe('stage 2: progress from reading devices', () => {
     expect(progressOf('The Lantern Orchard.epub').progress).toBe('into_it');
   });
 });
+
+// ---- Stage 3: the "From your reader" page ------------------------------------------------------
+
+const review = async () => (await api.get('/api/reader-devices/review')).body;
+const waitingInMenu = async () => (await api.get('/api/state')).body.readerWaiting;
+
+describe('stage 3: To confirm', () => {
+  async function finishedOnDevice(over: Record<string, unknown> = {}) {
+    await scanLibrary({ 'The Lantern Orchard.epub': makeEpub({ title: 'The Lantern Orchard' }) });
+    const doc = fingerprintOf('The Lantern Orchard.epub')!;
+    server.items = [book(doc, { percentage: 0.99, timestamp: daysAgo(1), ...over })];
+    return doc;
+  }
+
+  it('waits for the owner, with the finish date from the server, and Undo takes it back', async () => {
+    const doc = await finishedOnDevice();
+    server.starts = {
+      [doc]: { started_at: daysAgo(12), start_manual: false },
+    };
+    // finish_manual comes with the same answer
+    (server.starts[doc] as Record<string, unknown>).finished_at = daysAgo(2);
+    (server.starts[doc] as Record<string, unknown>).finish_manual = true;
+    expect(await waitingInMenu()).toBeNull(); // not connected: no page in the menu
+    await connect();
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('nearly_done');
+    expect(await waitingInMenu()).toBe(1);
+    const r = await review();
+    expect(r.toConfirm).toMatchObject([
+      {
+        kind: 'finished',
+        percentage: 0.99,
+        finishedOn: { precision: 'exact' },
+        markedOnServer: false,
+      },
+    ]);
+    const itemId = r.toConfirm[0].itemId;
+    expect(r.items[itemId]).toMatchObject({ title: 'The Lantern Orchard' });
+    const finishedOn = r.toConfirm[0].finishedOn.value;
+
+    // The preview changes nothing.
+    const answers = [{ itemId, answer: 'finished', finishedOn, finishedPrecision: 'exact' }];
+    const p = await api.post('/api/reader-devices/finishes', { answers });
+    expect(p.body.preview).toMatchObject({ finished: 1, dnf: 0, notYet: 0 });
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('nearly_done');
+
+    const done = await api.post('/api/reader-devices/finishes', { answers, preview: false });
+    expect(done.status).toBe(200);
+    expect(
+      db.prepare('SELECT progress, finished_on, finished_precision FROM user_item').get(),
+    ).toEqual({ progress: 'finished', finished_on: finishedOn, finished_precision: 'exact' });
+    expect((await review()).toConfirm).toEqual([]);
+    expect(await waitingInMenu()).toBe(0);
+    // Later checks leave a finished book alone.
+    await api.post('/api/reader-devices/check');
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('finished');
+
+    const undo = await api.post(`/api/reader-devices/batches/${done.body.batchId}/undo`);
+    expect(undo.body).toMatchObject({ undone: 1, kept: 0 });
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('nearly_done');
+    expect((await review()).toConfirm).toHaveLength(1);
+  });
+
+  it('confirms many at once, and one bad answer changes none of them', async () => {
+    await scanLibrary({
+      'The Lantern Orchard.epub': makeEpub({ title: 'The Lantern Orchard' }),
+      'Quiet Harbour.mobi': 30_000,
+    });
+    server.items = [
+      book(fingerprintOf('The Lantern Orchard.epub')!, { percentage: 1, timestamp: daysAgo(1) }),
+      book(fingerprintOf('Quiet Harbour.mobi')!, { percentage: 0.985, timestamp: daysAgo(3) }),
+    ];
+    await connect();
+    const rows = (await review()).toConfirm as { itemId: string }[];
+    expect(rows).toHaveLength(2);
+    const bad = await api.post('/api/reader-devices/finishes', {
+      preview: false,
+      answers: rows.map((r, i) => ({
+        itemId: r.itemId,
+        answer: 'finished',
+        finishedOn: i === 0 ? '2026-12-01' : '2999-01-01',
+        finishedPrecision: 'exact',
+      })),
+    });
+    expect(bad.status).toBe(400);
+    expect(
+      db.prepare("SELECT COUNT(*) FROM user_item WHERE progress = 'finished'").pluck().get(),
+    ).toBe(0);
+    const ok = await api.post('/api/reader-devices/finishes', {
+      preview: false,
+      answers: rows.map((r) => ({ itemId: r.itemId, answer: 'finished', finishedOn: null })),
+    });
+    expect(ok.status).toBe(200);
+    // No date given: the date stays unknown, never today's as a stand-in.
+    expect(
+      db
+        .prepare(
+          "SELECT finished_on, finished_precision FROM user_item WHERE progress = 'finished'",
+        )
+        .all(),
+    ).toEqual([
+      { finished_on: null, finished_precision: 'unknown' },
+      { finished_on: null, finished_precision: 'unknown' },
+    ]);
+  });
+
+  it('hides a book answered Not yet until a device saves a newer position', async () => {
+    const doc = await finishedOnDevice();
+    await connect();
+    const [row] = (await review()).toConfirm;
+    await api.post('/api/reader-devices/finishes', {
+      preview: false,
+      answers: [{ itemId: row.itemId, answer: 'not_yet' }],
+    });
+    expect((await review()).toConfirm).toEqual([]);
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('nearly_done');
+    await api.post('/api/reader-devices/check');
+    expect((await review()).toConfirm).toEqual([]);
+    server.items = [book(doc, { percentage: 1, timestamp: daysAgo(0) })];
+    await api.post('/api/reader-devices/check');
+    expect((await review()).toConfirm).toHaveLength(1);
+  });
+
+  it('offers Did not finish for a book given up on the server, with a reason', async () => {
+    await finishedOnDevice({ percentage: 0.35, status: 'dnf' });
+    await connect();
+    const [row] = (await review()).toConfirm;
+    expect(row).toMatchObject({ kind: 'dnf', markedOnServer: true, finishedOn: null });
+    await api.post('/api/reader-devices/finishes', {
+      preview: false,
+      answers: [{ itemId: row.itemId, answer: 'dnf', dnfReason: 'not_now' }],
+    });
+    expect(db.prepare('SELECT progress, dnf_reason FROM user_item').get()).toEqual({
+      progress: 'dnf',
+      dnf_reason: 'not_now',
+    });
+  });
+
+  it('counts a book marked finished on the server below 98%, and refuses stale answers', async () => {
+    await finishedOnDevice({ percentage: 0.9, status: 'finished' });
+    await connect();
+    const [row] = (await review()).toConfirm;
+    expect(row).toMatchObject({ kind: 'finished', markedOnServer: true });
+    // Finished by hand on the book's page first: the page's answer is now stale.
+    await api.patch(`/api/items/${row.itemId}`, { progress: 'finished' });
+    const stale = await api.post('/api/reader-devices/finishes', {
+      preview: false,
+      answers: [{ itemId: row.itemId, answer: 'dnf' }],
+    });
+    expect(stale.status).toBe(409);
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('finished');
+  });
+});
+
+describe('stage 3: Is this your book? and Not in your library', () => {
+  async function libraryAndLoan() {
+    await scanLibrary({
+      'The Lantern Orchard.epub': makeEpub({
+        title: 'The Lantern Orchard',
+        creators: ['Ida Invented'],
+      }),
+    });
+    server.items = [
+      // The same book, but the device's copy isn't the drive's file.
+      book('0123456789abcdef0123456789abcdef', {
+        title: 'The Lantern Orchard',
+        author: 'Ida Invented',
+        filename: 'lantern-orchard-kobo.epub',
+        percentage: 0.45,
+        timestamp: daysAgo(1),
+      }),
+      // A library loan: not in the library at all.
+      book('fedcba9876543210fedcba9876543210', {
+        title: 'A Borrowed Atlas',
+        author: 'Noor Pretend',
+        percentage: 0.2,
+        timestamp: daysAgo(2),
+      }),
+    ];
+    await connect();
+  }
+
+  it('suggests a match by title and author, and Same book brings its progress', async () => {
+    await libraryAndLoan();
+    expect(progressOf('The Lantern Orchard.epub').progress ?? 'not_started').toBe('not_started');
+    const r = await review();
+    expect(r.toMatch).toHaveLength(1);
+    expect(r.toMatch[0]).toMatchObject({
+      book: { title: 'The Lantern Orchard', filename: 'lantern-orchard-kobo.epub' },
+      why: 'title',
+    });
+    expect(r.items[r.toMatch[0].itemIds[0]]).toMatchObject({
+      fileName: 'The Lantern Orchard.epub',
+    });
+    expect(r.notInLibrary.map((b: { title: string }) => b.title)).toEqual(['A Borrowed Atlas']);
+    expect(await waitingInMenu()).toBe(1);
+
+    const answers = [
+      { document: r.toMatch[0].book.document, itemId: r.toMatch[0].itemIds[0], answer: 'same' },
+    ];
+    const preview = await api.post('/api/reader-devices/matches', { answers });
+    expect(preview.body.preview).toMatchObject({ same: 1, notThis: 0 });
+    expect(db.prepare('SELECT COUNT(*) FROM reader_matches').pluck().get()).toBe(0);
+    const done = await api.post('/api/reader-devices/matches', { answers, preview: false });
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('halfway');
+    expect((await api.get('/api/reader-devices')).body.counts).toMatchObject({
+      inLibrary: 1,
+      byOwner: 1,
+      notInLibrary: 1,
+    });
+    expect((await review()).toMatch).toEqual([]);
+
+    // Undo takes back the answer and the progress it brought.
+    await api.post(`/api/reader-devices/batches/${done.body.batchId}/undo`);
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('not_started');
+    expect((await review()).toMatch).toHaveLength(1);
+  });
+
+  it('remembers Not this book, and never adds a server book to the library', async () => {
+    await libraryAndLoan();
+    const items = db.prepare('SELECT COUNT(*) FROM items').pluck().get();
+    const [m] = (await review()).toMatch;
+    await api.post('/api/reader-devices/matches', {
+      preview: false,
+      answers: [{ document: m.book.document, itemId: m.itemIds[0], answer: 'not_this' }],
+    });
+    await api.post('/api/reader-devices/check');
+    const r = await review();
+    expect(r.toMatch).toEqual([]);
+    expect(r.notInLibrary).toHaveLength(2);
+    expect(db.prepare('SELECT COUNT(*) FROM items').pluck().get()).toBe(items);
+    expect(progressOf('The Lantern Orchard.epub').progress ?? 'not_started').toBe('not_started');
+  });
+
+  it('attaches a book from Not in your library to the library book the owner picks', async () => {
+    await libraryAndLoan();
+    const itemId = itemOf('The Lantern Orchard.epub');
+    const res = await api.post('/api/reader-devices/matches', {
+      preview: false,
+      answers: [{ document: 'fedcba9876543210fedcba9876543210', itemId, answer: 'same' }],
+    });
+    expect(res.status).toBe(200);
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('into_it');
+    // A second "same" for a book already matched is refused.
+    const again = await api.post('/api/reader-devices/matches', {
+      preview: false,
+      answers: [{ document: 'fedcba9876543210fedcba9876543210', itemId, answer: 'same' }],
+    });
+    expect(again.status).toBe(409);
+    const backup = (await api.get('/api/backup')).body;
+    expect(backup.tables.reader_matches).toHaveLength(1);
+  });
+
+  it('keeps an owner’s match after the library book is merged into another', async () => {
+    await scanLibrary({
+      'The Lantern Orchard.epub': makeEpub({ title: 'The Lantern Orchard' }),
+      'Quiet Harbour.mobi': 30_000,
+    });
+    server.items = [
+      book('fedcba9876543210fedcba9876543210', { percentage: 0.5, timestamp: daysAgo(1) }),
+    ];
+    await connect();
+    const lantern = itemOf('The Lantern Orchard.epub');
+    const harbour = itemOf('Quiet Harbour.mobi');
+    await api.post('/api/reader-devices/matches', {
+      preview: false,
+      answers: [{ document: 'fedcba9876543210fedcba9876543210', itemId: harbour, answer: 'same' }],
+    });
+    const merged = await api.post('/api/merge', { keepId: lantern, otherId: harbour, choices: {} });
+    expect(merged.status).toBe(200);
+    expect((await api.get('/api/reader-devices')).body.counts.byOwner).toBe(1);
+    expect((await review()).notInLibrary).toEqual([]);
+  });
+});

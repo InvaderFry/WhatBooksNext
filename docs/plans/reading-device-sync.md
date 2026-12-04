@@ -262,6 +262,40 @@ Still reading?, the change log and Undo.
 The four tabs, select-and-confirm with preview and Undo, the phone layout, and `npm run
 screenshots` pages (light and dark, desktop and phone) with demo data.
 
+#### Built (2026-12-04)
+
+- **Page:** `web/src/pages/FromYourReader.tsx`, in the menu (with its count) only while a sync
+  server is connected (`/api/state` `readerWaiting`, null otherwise). Tabs by `?tab=`: To confirm,
+  Is this your book?, Not in your library, Recent changes. "Last checked · Check now" at the top.
+- **To confirm:** `finishCandidates` in `lib/readerApply.ts`: matched library books, not Finished or
+  Did not finish in the app, where a device is at `READER_FINISHED` (98%, config) or the server
+  says `finished`; or whose newest server status is `dnf`. Finish date: the server's `finished_at`
+  (exact if typed there), else the day of the sync that saw it at the end (approximate); the owner
+  can change it in place (then exact); no date stays unknown. Chips: All, 100%, 98–99%, Marked on
+  the server. Select all and "Mark N selected as finished…" with a preview; each row also answers
+  on its own: Finished, Not yet (`reader_finish_answers`: hidden until a newer position), Did not
+  finish… (the usual reasons, or none). Answers go through `validatePatch`/`applyUserPatch`, in
+  one transaction: one bad answer changes nothing; a book no longer waiting is a 409.
+- **Is this your book?:** `lib/readerReview.ts`. Unmatched server books whose title (and author,
+  when both name one) match library books (`itemsWithTitle`, as the history and store imports
+  do), and server books whose file is in more than one book; at most three suggestions, the
+  library book's file name shown. Same book / Not this book / None of these / Choose another…
+  (the book search), and "Confirm N selected matches…" with a preview. Answers live in
+  `reader_matches` (migration 028, backed up; item ids resolved through `id_aliases`, so a merge
+  keeps them). An owner match wins over a fingerprint and counts as `byOwner`; its progress is
+  applied at once, as part of the same Undo.
+- **Not in your library:** every other server book, with "It's in my library…" (book search).
+  Nothing here becomes a library book (R6).
+- **Undo:** every page action is one batch (`reader_applied.batch_id`, `kind` progress / finished /
+  dnf; `reader_matches.batch_id`; `reader_finish_answers.batch_id`). `POST
+/api/reader-devices/batches/:id/undo` takes back what still applies and says how many books were
+  edited since and left alone.
+- **Dates:** `documentsNeedingActivity` now asks for books with no start date and books waiting to
+  be confirmed, once per position (`reader_documents.activity_at`), and keeps `finished_at` and
+  `finish_manual` too.
+- **Settings and Diagnostics** show matches made by the owner and what's waiting.
+- **Not checked on the owner's account yet:** R-A2b below.
+
 ### Later, only if asked
 
 A plain KOReader sync server (one request per book, by fingerprint) if the owner ever leaves
@@ -276,5 +310,6 @@ CrossPoint Sync. Reading time from the server's stats. Highlights. Re-reads of f
 - **R-A2 (after Stage 2):** Read a little on the X4 and sync it, press **Check now**, and see the
   book move forward (Settings → Reading devices lists it; its page says where the device is). Undo
   it, check again, and see it stay put.
-- **R-A2b (after Stage 3):** Confirm one finished book on the review page, then Undo it.
+- **R-A2b (after Stage 3):** Confirm one finished book on the "From your reader" page, then Undo
+  it. If a book you own shows under "Is this your book?" or "Not in your library", match it.
 - **R-A3:** The Windows checks with the other open ones in `docs/owner-checklist.md`.

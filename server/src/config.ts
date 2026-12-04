@@ -581,7 +581,8 @@ export const READER_SYNC_FIRST_CHECK_MS = 2 * 60 * 1000;
 /**
  * Reading devices, stage 2: where a device's percentage puts a book (owner decision R2, forward
  * only). Below 1% the book was opened, not read. 98% and above, or marked finished on the server,
- * waits for the owner (R3): until the review page exists it goes no further than Nearly done.
+ * waits for the owner (R3) on the "From your reader" page; on its own it goes no further than
+ * Nearly done.
  * Assumptions, to be tuned by the owner.
  */
 export const READER_BUCKETS = {
@@ -590,3 +591,10 @@ export const READER_BUCKETS = {
   halfway: 0.4,
   nearly_done: 0.75,
 } as const;
+
+/**
+ * Reading devices, stage 3: a device position this far in counts as "looks finished" and the book
+ * waits on the "From your reader" page for the owner to confirm (R3). The same threshold CrossPoint
+ * Sync uses for its own `finished` status, so the two agree.
+ */
+export const READER_FINISHED = 0.98;

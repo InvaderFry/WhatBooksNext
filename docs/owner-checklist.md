@@ -211,6 +211,19 @@ never move back, and a finished book waits for you (a page to confirm finishes c
 41. Press **Undo** next to it. Does the book go back? Press **Check now** again: it should stay
     back until you read further on the device.
 
+## Part 5: the "From your reader" page (about 5 minutes, new 2026-12-04)
+
+A new menu item, **From your reader**, appears while your sync server is connected. Books your
+devices say are finished wait there for you to confirm, with the date filled in.
+
+42. Update the app. Finish a library book on the X4 (or go to its last page) and sync.
+43. Press **Check now** on **From your reader**. Is the book under **To confirm**, with a finish
+    date? Press **Finished**. Does its page now say Finished, with that date? Press **Undo** at the
+    top: is it back at Nearly done?
+44. Look at **Is this your book?** and **Not in your library**. If a book you own is listed, press
+    **Same book** (or **It's in my library…** and search for it). Is anything listed that you
+    don't recognise from your devices?
+
 ## You can skip these
 
 - **iCloud or OneDrive downloads:** you have neither on the PC, so there's nothing to test.
@@ -224,4 +237,5 @@ never move back, and a finished book waits for you (a page to confirm finishes c
   work.
 - Part 3: the numbers from step 38.
 - Part 4: worked / didn't work for steps 40 and 41, and anything that moved that shouldn't have.
+- Part 5: worked / didn't work for steps 43 and 44, and how many books each tab showed.
 - **Settings → Diagnostics → Copy report** (it leaves out folder names unless you tick the box).

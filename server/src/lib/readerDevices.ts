@@ -17,10 +17,11 @@ import { SourceError, type Fetcher } from '../sources/types.ts';
 import { HttpError, nowIso, parseJson } from '../util.ts';
 import {
   applyReaderProgress,
-  documentsNeedingStart,
+  documentsNeedingActivity,
   readerMatches,
-  saveStarts,
+  saveActivity,
 } from './readerApply.ts';
+import { readerWaiting } from './readerReview.ts';
 
 /**
  * Reading devices (docs/plans/reading-device-sync.md): connect to the owner's sync server,
@@ -85,6 +86,8 @@ export interface ReaderSummary {
     inLibrary: number;
     byFingerprint: number;
     byFilename: number;
+    /** Confirmed by the owner on the "From your reader" page. */
+    byOwner: number;
     ambiguous: number;
     notInLibrary: number;
     /**
@@ -95,6 +98,8 @@ export interface ReaderSummary {
   };
   /** Library files with a fingerprint, out of those that can have one (not audio). */
   fingerprints: { done: number; of: number };
+  /** Waiting on the "From your reader" page: finishes to confirm, and matches to answer. */
+  waiting: { toConfirm: number; toMatch: number };
 }
 
 export function readerSummary(db: DB, o: { demo: boolean; checking: boolean }): ReaderSummary {
@@ -105,6 +110,7 @@ export function readerSummary(db: DB, o: { demo: boolean; checking: boolean }): 
   const onServer = db.prepare('SELECT COUNT(*) FROM reader_documents').pluck().get() as number;
   const byFingerprint = all.filter((m) => m.by === 'fingerprint').length;
   const byFilename = all.filter((m) => m.by === 'filename').length;
+  const byOwner = all.filter((m) => m.by === 'owner').length;
   const ambiguous = all.filter((m) => m.by === 'ambiguous').length;
   const names = new Set(
     db
@@ -137,16 +143,18 @@ export function readerSummary(db: DB, o: { demo: boolean; checking: boolean }): 
     checking: o.checking,
     counts: {
       onServer,
-      inLibrary: byFingerprint + byFilename,
+      inLibrary: byFingerprint + byFilename + byOwner,
       byFingerprint,
       byFilename,
+      byOwner,
       ambiguous,
-      notInLibrary: onServer - byFingerprint - byFilename,
+      notInLibrary: onServer - byFingerprint - byFilename - byOwner,
       sameNameDifferentFile: unmatched.filter(
         (r) => r.filename && names.has(baseName(r.filename).toLowerCase()),
       ).length,
     },
     fingerprints: { done: fp.done, of: fp.of },
+    waiting: saved ? readerWaiting(db, matches) : { toConfirm: 0, toMatch: 0 },
   };
 }
 
@@ -192,6 +200,13 @@ export class ReaderDevices {
 
   summary(): ReaderSummary {
     return readerSummary(this.db, { demo: this.demo, checking: this.running !== null });
+  }
+
+  /** What waits on the "From your reader" page, or null while no server is connected. */
+  waiting(): number | null {
+    if (!this.login()) return null;
+    const w = readerWaiting(this.db);
+    return w.toConfirm + w.toMatch;
   }
 
   private login(): ReaderLogin | null {
@@ -272,13 +287,14 @@ export class ReaderDevices {
         const { books, shape } = await this.sync.listBooks(login);
         saveReaderList(this.db, books, at);
         setSetting(this.db, STATUS, { lastCheckAt: at, lastOkAt: at, lastError: null, shape });
-        // Start dates for books about to get one: a nicety, never worth failing the check for.
-        const needStart = documentsNeedingStart(this.db);
-        if (needStart.length) {
+        // Start and finish dates for the books that need them: a nicety, never worth failing
+        // the check for.
+        const need = documentsNeedingActivity(this.db);
+        if (need.length) {
           try {
-            saveStarts(this.db, needStart, await this.sync.startsFor(login, needStart));
+            saveActivity(this.db, need, await this.sync.activityFor(login, need));
           } catch (e) {
-            console.error(`Reading devices: start dates not available: ${(e as Error).message}`);
+            console.error(`Reading devices: reading dates not available: ${(e as Error).message}`);
           }
         }
       } catch (e) {
@@ -342,6 +358,7 @@ export function readerDiagnostics(s: ReaderSummary, status: ReaderStatus | null)
     lastError: s.lastError,
     counts: s.counts,
     fingerprints: s.fingerprints,
+    waiting: s.waiting,
     shape: status?.shape ?? null,
   };
 }

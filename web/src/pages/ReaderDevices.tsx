@@ -135,8 +135,14 @@ function Connected({
           <li>{plural(c.onServer, 'book on your sync server', 'books on your sync server')}</li>
           <li>
             <strong>{c.inLibrary.toLocaleString()} found in your library</strong>
-            {c.byFilename > 0 &&
-              ` (${c.byFingerprint.toLocaleString()} by the file itself, ${c.byFilename.toLocaleString()} by its file name)`}
+            {(c.byFilename > 0 || c.byOwner > 0) &&
+              ` (${[
+                `${c.byFingerprint.toLocaleString()} by the file itself`,
+                c.byFilename > 0 ? `${c.byFilename.toLocaleString()} by its file name` : null,
+                c.byOwner > 0 ? `${c.byOwner.toLocaleString()} you matched` : null,
+              ]
+                .filter(Boolean)
+                .join(', ')})`}
           </li>
           <li>
             {c.notInLibrary.toLocaleString()} not in your library: books you don’t have on your
@@ -172,6 +178,23 @@ function Connected({
             : 'Not checked yet.'}{' '}
         A book moves forward on its own when a device is further on. It never moves back, and a
         finished book waits for you.
+      </p>
+      <p>
+        <a href={hrefFor({ view: 'reader' })} onClick={onLinkClick({ view: 'reader' })}>
+          From your reader
+        </a>
+        {s.waiting.toConfirm + s.waiting.toMatch > 0
+          ? `: ${[
+              s.waiting.toConfirm > 0
+                ? plural(s.waiting.toConfirm, 'finish', 'finishes') + ' to confirm'
+                : null,
+              s.waiting.toMatch > 0
+                ? plural(s.waiting.toMatch, 'book', 'books') + ' to match'
+                : null,
+            ]
+              .filter(Boolean)
+              .join(', ')}.`
+          : ': nothing waiting.'}
       </p>
       <div className="row-actions wrap">
         <button type="button" disabled={busy || s.checking} onClick={onCheck}>
@@ -294,40 +317,52 @@ function RecentChanges({ reloadKey }: { reloadKey: string | null }) {
   return (
     <div className="reader-changes">
       <h3>Moved forward from your devices</h3>
-      {changes.length === 0 ? (
-        <p className="small muted">Nothing in the last 30 days.</p>
-      ) : (
-        <ul className="plain-list">
-          {changes.map((c) => (
-            <li key={c.id}>
-              <a
-                href={hrefFor({ view: 'item', id: c.itemId })}
-                onClick={onLinkClick({ view: 'item', id: c.itemId })}
-              >
-                {c.title}
-              </a>
-              : {label(c.from)} → {label(c.to)}
-              <span className="small muted">
-                {' '}
-                ({c.device ?? 'a device'}
-                {c.percentage !== null ? `, ${Math.floor(c.percentage * 100)}%` : ''}
-                {c.readAt !== null
-                  ? `, ${formatDate(new Date(c.readAt * 1000).toISOString())}`
-                  : ''}
-                )
-              </span>{' '}
-              {c.undoneAt ? (
-                <span className="small muted">Undone.</span>
-              ) : c.canUndo ? (
-                <button type="button" className="link-button" onClick={() => void undo(c.id)}>
-                  Undo
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ChangesList changes={changes} onUndo={(id) => void undo(id)} />
       {error && <Notice kind="error">{error}</Notice>}
     </div>
+  );
+}
+
+/** The changes from the devices, newest first, each with Undo while it still applies. */
+export function ChangesList({
+  changes,
+  onUndo,
+}: {
+  changes: ReaderChange[];
+  onUndo: (id: string) => void;
+}) {
+  if (changes.length === 0) return <p className="small muted">Nothing in the last 30 days.</p>;
+  return (
+    <ul className="plain-list reader-change-list">
+      {changes.map((c) => (
+        <li key={c.id}>
+          <a
+            href={hrefFor({ view: 'item', id: c.itemId })}
+            onClick={onLinkClick({ view: 'item', id: c.itemId })}
+          >
+            {c.title}
+          </a>
+          : {label(c.from)} → {label(c.to)}
+          <span className="small muted">
+            {' '}
+            ({c.kind === 'progress' ? (c.device ?? 'a device') : 'you confirmed'}
+            {c.kind === 'progress' && c.percentage !== null
+              ? `, ${Math.floor(c.percentage * 100)}%`
+              : ''}
+            {c.kind === 'progress' && c.readAt !== null
+              ? `, ${formatDate(new Date(c.readAt * 1000).toISOString())}`
+              : ''}
+            {c.kind !== 'progress' ? `, ${formatDate(c.appliedAt)}` : ''})
+          </span>{' '}
+          {c.undoneAt ? (
+            <span className="small muted">Undone.</span>
+          ) : c.canUndo ? (
+            <button type="button" className="link-button" onClick={() => onUndo(c.id)}>
+              Undo
+            </button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

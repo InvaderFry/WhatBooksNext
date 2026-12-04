@@ -22,11 +22,13 @@ const blank: ReaderSummary = {
     inLibrary: 0,
     byFingerprint: 0,
     byFilename: 0,
+    byOwner: 0,
     ambiguous: 0,
     notInLibrary: 0,
     sameNameDifferentFile: 0,
   },
   fingerprints: { done: 40, of: 40 },
+  waiting: { toConfirm: 0, toMatch: 0 },
 };
 
 const connected: ReaderSummary = {
@@ -41,6 +43,7 @@ const connected: ReaderSummary = {
     inLibrary: 9,
     byFingerprint: 9,
     byFilename: 0,
+    byOwner: 0,
     ambiguous: 0,
     notInLibrary: 3,
     sameNameDifferentFile: 1,
@@ -132,6 +135,7 @@ describe('Settings → Reading devices', () => {
         id: 'c1',
         itemId: 'i1',
         title: 'The Lantern Orchard',
+        kind: 'progress',
         from: 'not_started',
         to: 'halfway',
         device: 'CrossPoint',

@@ -94,6 +94,7 @@ interface Diag {
     lastError: string | null;
     counts: ReaderSummary['counts'];
     fingerprints: { done: number; of: number };
+    waiting?: ReaderSummary['waiting'];
     shape: {
       pages: number;
       books: number;
@@ -568,8 +569,11 @@ function readerLines(r: NonNullable<Diag['readerDevices']>): string[] {
   const sh = r.shape;
   return [
     `Reading devices: ${r.server}; last check ${r.lastCheckAt ?? 'never'}${r.lastError ? ` (failed: ${r.lastError})` : ''}; last good ${r.lastOkAt ?? 'never'}`,
-    `On the sync server: ${c.onServer}; in the library ${c.inLibrary} (by file ${c.byFingerprint}, by file name ${c.byFilename}); not in the library ${c.notInLibrary}; same name, different file ${c.sameNameDifferentFile}; in more than one book ${c.ambiguous}`,
+    `On the sync server: ${c.onServer}; in the library ${c.inLibrary} (by file ${c.byFingerprint}, by file name ${c.byFilename}, matched by you ${c.byOwner ?? 0}); not in the library ${c.notInLibrary}; same name, different file ${c.sameNameDifferentFile}; in more than one book ${c.ambiguous}`,
     `Fingerprints: ${r.fingerprints.done} of ${r.fingerprints.of} files`,
+    ...(r.waiting
+      ? [`From your reader: ${r.waiting.toConfirm} to confirm, ${r.waiting.toMatch} to match`]
+      : []),
     ...(sh
       ? [
           `Server list: ${sh.pages} pages, ${sh.books} books, ${sh.withTitle} with a title, ${sh.withFilename} with a file name, ${sh.historyOnly} history only, ${sh.skipped} unreadable rows`,

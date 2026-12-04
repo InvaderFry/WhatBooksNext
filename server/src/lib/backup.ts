@@ -40,6 +40,8 @@ export const BACKUP_TABLES = [
   'store_purchases',
   'owner_splits',
   'reader_applied',
+  'reader_matches',
+  'reader_finish_answers',
 ] as const;
 
 /**
@@ -62,6 +64,8 @@ const ADDED_IN: Record<string, number> = {
   file_opening_text: 20,
   owner_splits: 23,
   reader_applied: 27,
+  reader_matches: 28,
+  reader_finish_answers: 28,
 };
 
 /**

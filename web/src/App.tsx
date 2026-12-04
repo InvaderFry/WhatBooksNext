@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type AppState, type ScanStatus } from './api.ts';
 import { LoadError } from './components.tsx';
 import { Diagnostics } from './pages/Diagnostics.tsx';
+import { FromYourReader } from './pages/FromYourReader.tsx';
 import { Health } from './pages/Health.tsx';
 import { Review } from './pages/Review.tsx';
 import { ReminderBanner } from './ReminderBanner.tsx';
@@ -24,6 +25,7 @@ const NAV = [
   { view: 'triage', label: 'Triage' },
   { view: 'shortlist', label: 'Shortlist' },
   { view: 'review', label: 'Needs review' },
+  { view: 'reader', label: 'From your reader' },
   { view: 'stats', label: 'Stats' },
   { view: 'settings', label: 'Settings' },
   { view: 'diagnostics', label: 'Diagnostics' },
@@ -102,6 +104,7 @@ export function App() {
       settings: 'Settings',
       diagnostics: 'Diagnostics',
       review: 'Needs review',
+      reader: 'From your reader',
       health: 'Library health',
       tune: 'Tune',
       stats: 'Stats',
@@ -139,7 +142,13 @@ export function App() {
           </a>
           <nav aria-label="Main">
             <ul>
-              {NAV.map((n) => (
+              {NAV.filter(
+                // Shown while a sync server is connected (reading devices plan, stage 3).
+                (n) =>
+                  n.view !== 'reader' ||
+                  (state?.readerWaiting ?? null) !== null ||
+                  view === 'reader',
+              ).map((n) => (
                 <li key={n.view}>
                   <a
                     href={hrefFor({ view: n.view })}
@@ -156,6 +165,9 @@ export function App() {
                     {n.label}
                     {n.view === 'review' && state && state.reviewOpen > 0 && (
                       <span className="count"> ({state.reviewOpen})</span>
+                    )}
+                    {n.view === 'reader' && (state?.readerWaiting ?? 0) > 0 && (
+                      <span className="count"> ({state!.readerWaiting})</span>
                     )}
                   </a>
                 </li>
@@ -211,6 +223,9 @@ export function App() {
         )}
         {view === 'diagnostics' && <Diagnostics key={dataVersion} />}
         {view === 'review' && <Review key={dataVersion} onChanged={() => void refreshState()} />}
+        {view === 'reader' && (
+          <FromYourReader key={dataVersion} onChanged={() => void refreshState()} />
+        )}
         {view === 'health' && <Health key={dataVersion} />}
         {view === 'tune' && <Tune key={dataVersion} />}
         {view === 'stats' && <Stats key={dataVersion} />}

@@ -172,9 +172,9 @@ export class ReaderSyncClient {
     }
   }
 
-  /** Start dates for up to 50 books a request (the server's limit). */
-  async startsFor(login: ReaderLogin, documents: string[]): Promise<Map<string, ReaderStart>> {
-    const out = new Map<string, ReaderStart>();
+  /** Start and finish dates, 50 books a request (the server's limit). */
+  async activityFor(login: ReaderLogin, documents: string[]): Promise<Map<string, ReaderActivity>> {
+    const out = new Map<string, ReaderActivity>();
     // Days are bucketed in the owner's time zone, as JavaScript's getTimezoneOffset gives it.
     const tz = String(new Date().getTimezoneOffset());
     for (let i = 0; i < documents.length; i += 50) {
@@ -226,27 +226,35 @@ export class ReaderSyncClient {
   }
 }
 
-/** A book's start as the server's activity says it: when, and whether the owner typed it there. */
-export interface ReaderStart {
+/**
+ * A book's dates as the server's activity says them: when it was started and finished, and whether
+ * the owner typed each on the server (else the server worked it out from the syncs).
+ */
+export interface ReaderActivity {
   startedAt: number | null;
-  manual: boolean;
+  startManual: boolean;
+  finishedAt: number | null;
+  finishManual: boolean;
 }
 
 /**
- * `GET /api/v1/stats/activity/books?documents=…`: each book's `started_at` and `start_manual`,
+ * `GET /api/v1/stats/activity/books?documents=…`: each book's `started_at`, `finished_at`,
+ * `start_manual` and `finish_manual`,
  * keyed by every id the request named (`requested`) and by the book's own id. Anything unexpected
  * is simply no answer: a start date is a nicety, never worth failing a check for.
  */
-export function parseActivity(payload: unknown): Map<string, ReaderStart> {
-  const out = new Map<string, ReaderStart>();
+export function parseActivity(payload: unknown): Map<string, ReaderActivity> {
+  const out = new Map<string, ReaderActivity>();
   const books = (payload as { books?: unknown } | null)?.books;
   if (!Array.isArray(books)) return out;
   for (const raw of books) {
     if (!raw || typeof raw !== 'object') continue;
     const b = raw as Record<string, unknown>;
-    const start: ReaderStart = {
+    const start: ReaderActivity = {
       startedAt: seconds(b.started_at),
-      manual: b.start_manual === true,
+      startManual: b.start_manual === true,
+      finishedAt: seconds(b.finished_at),
+      finishManual: b.finish_manual === true,
     };
     const ids = [
       ...(typeof b.document === 'string' ? [b.document] : []),

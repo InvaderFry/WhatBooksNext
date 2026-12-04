@@ -219,6 +219,8 @@ export function createApp(ctx: AppContext) {
       items: db.prepare('SELECT COUNT(*) FROM items').pluck().get(),
       scanRunning: scans.isRunning(),
       reviewOpen: openReviewCount(db),
+      // The "From your reader" page is in the menu while a sync server is connected.
+      readerWaiting: readers.waiting(),
       healthProblems: healthProblemCount(db),
       lookupsRunning: lookups.isRunning(),
     })),
@@ -243,7 +245,7 @@ export function createApp(ctx: AppContext) {
   registerHistoryImportRoutes(app, db);
   registerRefreshRoutes(app, { db, refresher, lookups, snapshotDir: ctx.snapshotDir });
   registerCalibreRoutes(app, { db, platform, scans, dataDir: ctx.dataDir });
-  registerReaderDeviceRoutes(app, db, readers);
+  registerReaderDeviceRoutes(app, { db, readers, reach: () => reach.get() });
   registerStatsRoutes(app, {
     db,
     sources,
