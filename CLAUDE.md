@@ -73,6 +73,10 @@ owner has already made. Don't reopen those decisions. Then read the latest
   (links, a typed length in `locations.listen_minutes`); its collector waits on the owner's
   look-around report (B2). Build it from that report, never from guesses. Not checked on Windows
   yet (B1).
+- **Reading devices** (`docs/plans/reading-device-sync.md`, owner decisions 2026-12-04): progress
+  from the owner's CrossPoint Sync server (X4, KOReader, Readest), matched by KOReader's partial
+  MD5. Read only; forward-only automatic progress; finishes confirmed on a "From your reader"
+  page; books not in the library stay out of it. **Planned, not built.** Stage 1 first.
 - Automatic refresh: due rules are pure in `lib/refresh.ts`; `identify/refresher.ts` runs batches
   through `lookUpItem` (never a second lookup engine). `lookup_state.accepted_source_id` remembers
   the app's own accepted match: lookups keep it (a rival goes to Needs review as "Check this
