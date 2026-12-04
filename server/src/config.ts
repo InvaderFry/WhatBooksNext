@@ -551,3 +551,50 @@ export const COVER_RETRY_DAYS = 30;
 
 /** Opening pages need legible title/credit text when enlarged; bounded to keep rendering cheap. */
 export const PAGE_PREVIEW_MAX_SIDE = 1000;
+
+// ---- Reading devices (docs/plans/reading-device-sync.md) -------------------------------------
+
+/**
+ * The owner's sync server (CrossPoint Sync) is a free hosted service with no published request
+ * limit. One request a second at most is gentle; a full list of a few hundred books is one
+ * request, and a check is a handful. Assumption.
+ */
+export const READER_SYNC_MIN_INTERVAL_MS = 1000;
+
+/** Books per page of the server's list: its documented maximum (500). */
+export const READER_SYNC_PAGE = 500;
+
+/** At most this many pages in one check (50,000 books): a cap so a broken cursor can't loop. */
+export const READER_SYNC_MAX_PAGES = 100;
+
+/**
+ * The list is downloaded this often while the app runs (plus on connect and Check now), so a
+ * book read on the X4 moves forward within the quarter hour. One request for up to 500 books;
+ * the server's change feed isn't needed at this size (reading devices plan, stage 2).
+ */
+export const READER_SYNC_LIST_MINUTES = 15;
+
+/** How often the app checks whether a list is due, while it runs; the first check after start. */
+export const READER_SYNC_CHECK_MS = 5 * 60 * 1000;
+export const READER_SYNC_FIRST_CHECK_MS = 2 * 60 * 1000;
+
+/**
+ * Reading devices, stage 2: where a device's percentage puts a book (owner decision R2, forward
+ * only). Below 1% the book was opened, not read. 98% and above, or marked finished on the server,
+ * waits for the owner (R3) on the "From your reader" page; on its own it goes no further than
+ * Nearly done.
+ * Assumptions, to be tuned by the owner.
+ */
+export const READER_BUCKETS = {
+  sampled: 0.01,
+  into_it: 0.1,
+  halfway: 0.4,
+  nearly_done: 0.75,
+} as const;
+
+/**
+ * Reading devices, stage 3: a device position this far in counts as "looks finished" and the book
+ * waits on the "From your reader" page for the owner to confirm (R3). The same threshold CrossPoint
+ * Sync uses for its own `finished` status, so the two agree.
+ */
+export const READER_FINISHED = 0.98;

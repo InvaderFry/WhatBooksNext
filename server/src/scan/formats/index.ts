@@ -1,7 +1,7 @@
 import { readAudio } from './audio.ts';
 import { comicPagePreviews, comicThumbnail, readComic } from './comic.ts';
 import { epubPagePreviews, epubThumbnail, readEpub } from './epub.ts';
-import { fullHash, partialHash } from './hash.ts';
+import { fullHash, partialHash, readerMd5 } from './hash.ts';
 import { pdfPagePreviews, pdfThumbnail, readPdf } from './pdf.ts';
 import type { MetaResult } from './types.ts';
 
@@ -19,6 +19,7 @@ export type Task =
   | { kind: 'read'; file: string; format: string; ext: string; wantCover: boolean }
   | { kind: 'thumb'; file: string; format: string; ext?: string }
   | { kind: 'full_hash'; file: string }
+  | { kind: 'reader_md5'; file: string }
   | { kind: 'previews'; file: string; format: string };
 
 export type TaskResult =
@@ -26,38 +27,42 @@ export type TaskResult =
       kind: 'read';
       meta: MetaResult;
       partialHash: string;
+      /** KOReader's partial MD5, the id reading devices sync the book under. */
+      readerMd5: string;
       /** Undefined: no cover was asked for. Null: the file has none that can be drawn. */
       jpeg?: Uint8Array | null;
       fullHash?: string;
     }
   | { kind: 'thumb'; jpeg: Uint8Array | null }
   | { kind: 'full_hash'; hash: string; partialHash: string }
+  | { kind: 'reader_md5'; readerMd5: string }
   | { kind: 'previews'; pages: Uint8Array[] };
 
 export async function runTask(t: Task): Promise<TaskResult> {
   switch (t.kind) {
     case 'read': {
       const ph = partialHash(t.file);
+      const rm = readerMd5(t.file);
       if (t.format === 'epub') {
         const meta = await readEpub(t.file);
         // ZIP-based: only the cover's own entry is read, so a second open costs little.
         const jpeg = t.wantCover ? await epubThumbnail(t.file).catch(coverError) : undefined;
-        return { kind: 'read', meta, partialHash: ph, jpeg };
+        return { kind: 'read', meta, partialHash: ph, readerMd5: rm, jpeg };
       }
       if (t.format === 'pdf') {
         const { jpeg, ...meta } = await readPdf(t.file, t.wantCover);
-        return { kind: 'read', meta, partialHash: ph, jpeg };
+        return { kind: 'read', meta, partialHash: ph, readerMd5: rm, jpeg };
       }
       if (t.format === 'audio') {
         const { jpeg, ...meta } = await readAudio(t.file, t.ext, t.wantCover);
-        return { kind: 'read', meta, partialHash: ph, jpeg };
+        return { kind: 'read', meta, partialHash: ph, readerMd5: rm, jpeg };
       }
       const {
         jpeg,
         fullHash: fh,
         ...meta
       } = await readComic(t.file, t.format, t.ext === 'zip' || t.ext === 'rar', t.wantCover);
-      return { kind: 'read', meta, partialHash: ph, jpeg, fullHash: fh };
+      return { kind: 'read', meta, partialHash: ph, readerMd5: rm, jpeg, fullHash: fh };
     }
     case 'thumb': {
       let jpeg: Buffer | null;
@@ -77,6 +82,8 @@ export async function runTask(t: Task): Promise<TaskResult> {
             : await comicPagePreviews(t.file, t.format);
       return { kind: 'previews', pages };
     }
+    case 'reader_md5':
+      return { kind: 'reader_md5', readerMd5: readerMd5(t.file) };
     case 'full_hash':
       return { kind: 'full_hash', hash: await fullHash(t.file), partialHash: partialHash(t.file) };
   }

@@ -8,7 +8,7 @@ import {
 import type { DB } from '../db/database.ts';
 import { nowIso } from '../util.ts';
 import { coverRedirectUrl } from './covers.ts';
-import { SourceError, type Fetcher, type SourceName } from './types.ts';
+import { SourceError, type ClientName, type Fetcher } from './types.ts';
 
 /**
  * The polite HTTP side of one source (§12.1): one request at a time, at most one per
@@ -19,7 +19,7 @@ import { SourceError, type Fetcher, type SourceName } from './types.ts';
  */
 
 export interface SourceStatus {
-  source: SourceName;
+  source: ClientName;
   state: 'ok' | 'paused';
   consecutiveFailures: number;
   pausedUntil: string | null;
@@ -32,7 +32,7 @@ export interface SourceStatus {
 }
 
 export interface ClientOptions {
-  name: SourceName;
+  name: ClientName;
   minIntervalMs: number;
   db?: DB | null;
   fetcher?: Fetcher;
@@ -59,7 +59,7 @@ const RATE_HEADERS = [
 const MAX_RETRY_WAIT_MS = 120_000;
 
 export class SourceClient {
-  readonly name: SourceName;
+  readonly name: ClientName;
   private readonly minInterval: number;
   private readonly db: DB | null;
   private readonly fetcher: Fetcher;

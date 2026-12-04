@@ -738,6 +738,228 @@ try {
         await p.unroute('**/api/lookups/fresh');
       },
     ],
+    // Reading devices (stages 1–2): the demo never goes online, so the card is shown with an
+    // invented connection. Behaviour is covered by app.readerDevices.test.ts.
+    ...(['off', 'on'] as const).map(
+      (state) =>
+        [
+          `settings-reader-devices-${state}`,
+          '/?view=settings',
+          async (p: import('playwright').Page) => {
+            const base = {
+              connected: false,
+              server: null,
+              username: null,
+              defaultServer: 'https://sync.crosspointreader.com',
+              demo: false,
+              lastCheckAt: null,
+              lastOkAt: null,
+              lastError: null,
+              checking: false,
+              counts: {
+                onServer: 0,
+                inLibrary: 0,
+                byFingerprint: 0,
+                byFilename: 0,
+                byOwner: 0,
+                ambiguous: 0,
+                notInLibrary: 0,
+                sameNameDifferentFile: 0,
+              },
+              fingerprints: { done: 3120, of: 3214 },
+              waiting: { toConfirm: 0, toMatch: 0 },
+            };
+            const json =
+              state === 'off'
+                ? base
+                : {
+                    ...base,
+                    connected: true,
+                    server: 'https://sync.crosspointreader.com',
+                    username: 'reader',
+                    lastCheckAt: '2026-12-04T09:40:00.000Z',
+                    lastOkAt: '2026-12-04T09:40:00.000Z',
+                    counts: {
+                      onServer: 312,
+                      inLibrary: 140,
+                      byFingerprint: 138,
+                      byFilename: 2,
+                      byOwner: 0,
+                      ambiguous: 0,
+                      notInLibrary: 172,
+                      sameNameDifferentFile: 6,
+                    },
+                  };
+            const change = (
+              id: string,
+              title: string,
+              to: string,
+              pct: number,
+              undone = false,
+            ) => ({
+              id,
+              itemId: id,
+              title,
+              kind: 'progress',
+              from: 'not_started',
+              to,
+              device: 'CrossPoint',
+              percentage: pct,
+              readAt: 1796380000,
+              appliedAt: '2026-12-04T09:40:00.000Z',
+              undoneAt: undone ? '2026-12-04T09:45:00.000Z' : null,
+              canUndo: !undone,
+            });
+            const changes = [
+              change('c1', 'The Lantern Orchard', 'halfway', 0.52),
+              change('c2', 'Quiet Harbour', 'nearly_done', 0.91),
+              change('c3', 'A Map of Small Rivers', 'sampled', 0.03, true),
+            ];
+            await p.route('**/api/reader-devices', (route) => route.fulfill({ json }));
+            await p.route('**/api/reader-devices/changes', (route) =>
+              route.fulfill({ json: { changes } }),
+            );
+            await p.reload();
+            await p.waitForLoadState('networkidle');
+            await p.locator('#reader-devices-h').scrollIntoViewIfNeeded();
+            await p.unroute('**/api/reader-devices');
+            await p.unroute('**/api/reader-devices/changes');
+          },
+        ] as [string, string, (p: import('playwright').Page) => Promise<void>],
+    ),
+    // From your reader (reading devices, stage 3): an invented review, since the demo never
+    // goes online. Behaviour is covered by app.readerDevices.test.ts and FromYourReader.test.tsx.
+    ...(['confirm', 'match', 'not-owned'] as const).map(
+      (tab) =>
+        [
+          `reader-${tab}`,
+          `/?view=reader&tab=${tab}`,
+          async (p: import('playwright').Page) => {
+            const counts = {
+              onServer: 312,
+              inLibrary: 140,
+              byFingerprint: 138,
+              byFilename: 0,
+              byOwner: 2,
+              ambiguous: 0,
+              notInLibrary: 172,
+              sameNameDifferentFile: 6,
+            };
+            const summary = {
+              connected: true,
+              server: 'https://sync.crosspointreader.com',
+              username: 'reader',
+              defaultServer: 'https://sync.crosspointreader.com',
+              demo: false,
+              lastCheckAt: '2026-12-04T09:40:00.000Z',
+              lastOkAt: '2026-12-04T09:40:00.000Z',
+              lastError: null,
+              checking: false,
+              counts,
+              fingerprints: { done: 3214, of: 3214 },
+              waiting: { toConfirm: 4, toMatch: 2 },
+            };
+            const book = (id: string, title: string, author: string) => ({
+              id,
+              title,
+              creators: [{ name: author }],
+              kind: 'fiction',
+              coverFileId: null,
+              coverItemId: null,
+              progress: 'nearly_done',
+              fileName: `${title}.epub`,
+            });
+            const items = Object.fromEntries(
+              [
+                book('r1', 'The Lantern Orchard', 'Ida Invented'),
+                book('r2', 'A Map of Small Rivers', 'Tomas Madeup'),
+                book('r3', 'Quiet Harbour', 'Ola Pennant'),
+                book('r4', 'The Glass Cartographer', 'Ida Invented'),
+                book('r5', 'Salt and Signal', 'Ren Notreal'),
+                book('r6', 'Salt and Signal: Second Edition', 'Ren Notreal'),
+              ].map((b) => [b.id, b]),
+            );
+            const finish = (
+              itemId: string,
+              percentage: number,
+              day: string,
+              precision: string,
+              extra = {},
+            ) => ({
+              itemId,
+              kind: 'finished',
+              percentage,
+              device: 'CrossPoint',
+              readAt: 1796380000,
+              markedOnServer: false,
+              finishedOn: { value: day, precision },
+              startedOn: '2026-11-20',
+              ...extra,
+            });
+            const server = (document: string, title: string, author: string, pct: number) => ({
+              document,
+              title,
+              author,
+              filename: `${title.toLowerCase().replaceAll(' ', '-')}.epub`,
+              percentage: pct,
+              device: 'Readest',
+              readAt: 1796300000,
+            });
+            const review = {
+              summary,
+              toConfirm: [
+                finish('r1', 1, '2026-12-03', 'exact'),
+                finish('r2', 0.99, '2026-12-01', 'approximate'),
+                finish('r3', 0.91, '2026-11-29', 'approximate', {
+                  markedOnServer: true,
+                  device: 'Readest',
+                }),
+                {
+                  ...finish('r4', 0.35, '', 'approximate'),
+                  kind: 'dnf',
+                  markedOnServer: true,
+                  finishedOn: null,
+                },
+              ],
+              toMatch: [
+                {
+                  book: server('d1', 'Quiet Harbour', 'Ola Pennant', 0.42),
+                  itemIds: ['r3'],
+                  why: 'title',
+                },
+                {
+                  book: server('d2', 'Salt and Signal', 'Ren Notreal', 0.12),
+                  itemIds: ['r5', 'r6'],
+                  why: 'title',
+                },
+              ],
+              notInLibrary: [
+                server('d3', 'A Borrowed Atlas', 'Noor Pretend', 0.2),
+                server('d4', 'Winter Library Loan', 'Sam Imaginary', 0.64),
+                {
+                  ...server('d5', '', '', 0.05),
+                  title: null,
+                  author: null,
+                  filename: 'unnamed-sample.epub',
+                },
+              ],
+              items,
+              changes: [],
+            };
+            await p.route('**/api/reader-devices/review', (route) =>
+              route.fulfill({ json: review }),
+            );
+            await p.route('**/api/state', async (route) => {
+              const res = await route.fetch();
+              route.fulfill({ response: res, json: { ...(await res.json()), readerWaiting: 6 } });
+            });
+            await p.reload();
+            await p.waitForLoadState('networkidle');
+            await p.unroute('**/api/reader-devices/review');
+            await p.unroute('**/api/state');
+          },
+        ] as [string, string, (p: import('playwright').Page) => Promise<void>],
+    ),
     [
       'item-look-up-again',
       '/?view=library&q=glass',

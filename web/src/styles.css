@@ -1947,3 +1947,154 @@ kbd {
   width: 100%;
   min-width: 0;
 }
+/* Settings → Reading devices (reading devices plan, stage 1). */
+.reader-devices .stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 32rem;
+}
+.reader-devices .stack-form label {
+  margin-top: 0.5rem;
+}
+.reader-devices details {
+  margin-top: 1rem;
+}
+.reader-devices summary {
+  cursor: pointer;
+}
+.reader-counts {
+  padding-left: 1.2rem;
+}
+.reader-counts li {
+  margin: 0.2rem 0;
+}
+/* The running version, on every page. */
+.app-footer {
+  max-width: 1100px;
+  margin: -2.5rem auto 0;
+  padding: 0 1rem 1.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.reader-changes {
+  margin-top: 1rem;
+}
+.reader-changes h3 {
+  font-size: 1rem;
+  margin: 0 0 0.3rem;
+}
+.reader-changes li {
+  margin: 0.25rem 0;
+}
+
+/* From your reader (reading devices plan, stage 3): one line per book on a wide screen, so many fit;
+   stacked on a phone, with the buttons underneath. */
+.reader-tabs ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+/* The tabs share the main menu's look (its rules apply to every nav). */
+.reader-tabs ul {
+  padding-bottom: 0.5rem;
+}
+.reader-filter {
+  margin-bottom: 0.75rem;
+}
+.reader-done {
+  margin: 0 0 0.75rem;
+}
+.reader-preview {
+  margin-bottom: 1rem;
+}
+.reader-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.reader-row {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.reader-row.reader-match {
+  grid-template-columns: 1.75rem minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: start;
+}
+.reader-row.reader-plain {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.reader-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reader-book {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+.reader-book .cover-small {
+  width: 28px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.reader-file,
+.reader-server-book .reader-device {
+  display: block;
+}
+.reader-where meter {
+  width: 6rem;
+  vertical-align: middle;
+}
+.reader-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+.reader-date {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.reader-candidate {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+.reader-first {
+  order: -1;
+}
+.reader-search {
+  margin-top: 0.4rem;
+}
+@media (max-width: 40rem) {
+  .reader-row,
+  .reader-row.reader-match {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+  }
+  .reader-row.reader-plain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reader-answer,
+  .reader-row.reader-match > .reader-main:last-child {
+    grid-column: 2;
+    align-items: flex-start;
+  }
+  .reader-row.reader-plain .reader-answer {
+    grid-column: 1;
+  }
+}

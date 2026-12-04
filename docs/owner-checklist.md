@@ -177,6 +177,53 @@ Audible import.
     pages** on its page. Fill in the full title (and the ISBN from its copyright page, if
     you can see one), then press **Use these details in search**. Is the right book offered?
 
+## Part 3: reading devices (about 10 minutes, new 2026-12-04)
+
+**Done 2026-12-04:** connected, scanned, and the one synced book was found in the library.
+
+This checks that whatBooksNext recognises the books your X4, KOReader and Readest sync. It only
+counts for now: nothing in your library changes.
+
+35. Update the app (see the top of this page), then open **Settings → Reading devices**.
+36. The **Server address** is filled in already (`https://sync.crosspointreader.com`). Type your
+    sync **Username** and **Password**: the same ones as on the X4 (Settings → System → KOReader
+    Sync). Press **Test and save**. Does it say **Connected**?
+37. Plug in the E: drive and press **Scan now** under Library folders. When it's done, go back to
+    Reading devices and press **Check now**. The line "Your books checked so far" disappears once
+    every book has been read.
+38. Send the numbers it shows: books on your sync server, found in your library, not in your
+    library, and the "same file name, but a different file" line if there is one. Or press
+    **Diagnostics → Copy report** and paste it: it has the same numbers and no titles.
+
+## Part 4: progress from your reader (about 5 minutes, new 2026-12-04)
+
+**Done 2026-12-04:** the book moved forward after a sync.
+
+Your books now move forward on their own when the X4, KOReader or Readest are further on. They
+never move back, and a finished book waits for you (a page to confirm finishes comes later).
+
+39. Update the app (see the top of this page). Open a book on the X4 that's in your library, read
+    a few pages past where you were, and sync (KOReader Sync → Push progress, or let it sync on
+    its own).
+40. In whatBooksNext, **Settings → Reading devices → Check now**. Under **Moved forward from your
+    devices**, is the book there, e.g. "Not started → Into it"? Open it: under its progress, does
+    it say "On your reading device (CrossPoint): N%"?
+41. Press **Undo** next to it. Does the book go back? Press **Check now** again: it should stay
+    back until you read further on the device.
+
+## Part 5: the "From your reader" page (about 5 minutes, new 2026-12-04)
+
+A new menu item, **From your reader**, appears while your sync server is connected. Books your
+devices say are finished wait there for you to confirm, with the date filled in.
+
+42. Update the app. Finish a library book on the X4 (or go to its last page) and sync.
+43. Press **Check now** on **From your reader**. Is the book under **To confirm**, with a finish
+    date? Press **Finished**. Does its page now say Finished, with that date? Press **Undo** at the
+    top: is it back at Nearly done?
+44. Look at **Is this your book?** and **Not in your library**. If a book you own is listed, press
+    **Same book** (or **It's in my library…** and search for it). Is anything listed that you
+    don't recognise from your devices?
+
 ## You can skip these
 
 - **iCloud or OneDrive downloads:** you have neither on the PC, so there's nothing to test.
@@ -188,4 +235,7 @@ Audible import.
 - Part 1: your yes/no for each of the 5 situations, plus anything you had to correct.
 - Part 2: worked / didn't work / skipped for checks 1–34, and what happened for any that didn't
   work.
+- Part 3: the numbers from step 38.
+- Part 4: worked / didn't work for steps 40 and 41, and anything that moved that shouldn't have.
+- Part 5: worked / didn't work for steps 43 and 44, and how many books each tab showed.
 - **Settings → Diagnostics → Copy report** (it leaves out folder names unless you tick the box).

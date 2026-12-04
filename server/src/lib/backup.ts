@@ -39,6 +39,9 @@ export const BACKUP_TABLES = [
   'import_keys',
   'store_purchases',
   'owner_splits',
+  'reader_applied',
+  'reader_matches',
+  'reader_finish_answers',
 ] as const;
 
 /**
@@ -60,6 +63,9 @@ const ADDED_IN: Record<string, number> = {
   store_purchases: 15,
   file_opening_text: 20,
   owner_splits: 23,
+  reader_applied: 27,
+  reader_matches: 28,
+  reader_finish_answers: 28,
 };
 
 /**
@@ -90,6 +96,11 @@ export const BACKUP_EXCLUDED: Record<string, string> = {
   // Which online cover each file-less book has; the pictures aren't in backups either, and both
   // are fetched again after a restore.
   item_covers: 'online covers, fetched again',
+  // The reading-device sync server's list of books: the server's data, downloaded again on the
+  // next check (reading devices plan). The owner's own answers about it are backed up elsewhere.
+  reader_documents: 'the sync server’s list, downloaded again',
+  // Each book's latest device position, worked out again from that list after each check.
+  reader_item_activity: 'worked out again after each check',
 };
 
 export interface Backup {

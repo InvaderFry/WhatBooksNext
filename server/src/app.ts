@@ -59,6 +59,8 @@ import { registerOperationRoutes } from './routes/operations.ts';
 import { registerStoreRoutes } from './routes/store.ts';
 import { lastStoreImports } from './lib/storePurchases.ts';
 import { registerCalibreRoutes } from './routes/calibre.ts';
+import { registerReaderDeviceRoutes } from './routes/readerDevices.ts';
+import { ReaderDevices, readerDiagnostics, readerStatus } from './lib/readerDevices.ts';
 import { registerHistoryImportRoutes } from './routes/historyImport.ts';
 import { registerStatsRoutes } from './routes/stats.ts';
 import { loadRankData } from './lib/rankData.ts';
@@ -127,6 +129,8 @@ export function createApp(ctx: AppContext) {
   const previews = new PagePreviews(db, platform, ctx.dataDir, ctx.runner);
   const sources = new Sources(db, { demo: ctx.demo, fetcher: ctx.fetcher });
   const lookups = new LookupManager(db, sources);
+  // Reading devices: the owner's sync server, read every quarter hour and on Check now.
+  const readers = new ReaderDevices(db, { demo: ctx.demo, fetcher: ctx.fetcher });
   // Series rows are rebuilt from stored facts (§12.5). Doing it at start brings a database
   // that predates them (or a rule change) up to date without a scan.
   syncSeries(db);
@@ -145,6 +149,8 @@ export function createApp(ctx: AppContext) {
     onFinished: (s) => {
       if (s.status === 'failed') lookups.invalidate();
       else lookUpNew();
+      // New fingerprints can match books already on the reading devices' server.
+      readers.apply();
     },
   });
   const refresher = new RefreshScheduler(db, sources, lookups, scans, {
@@ -207,11 +213,14 @@ export function createApp(ctx: AppContext) {
       // The start script compares these with the files on disk, to spot an old copy still running.
       version: appVersion().version,
       commit: appVersion().commit,
+      commitDate: appVersion().commitDate,
       platform: platform.name,
       folders: db.prepare('SELECT COUNT(*) FROM folders').pluck().get(),
       items: db.prepare('SELECT COUNT(*) FROM items').pluck().get(),
       scanRunning: scans.isRunning(),
       reviewOpen: openReviewCount(db),
+      // The "From your reader" page is in the menu while a sync server is connected.
+      readerWaiting: readers.waiting(),
       healthProblems: healthProblemCount(db),
       lookupsRunning: lookups.isRunning(),
     })),
@@ -236,6 +245,7 @@ export function createApp(ctx: AppContext) {
   registerHistoryImportRoutes(app, db);
   registerRefreshRoutes(app, { db, refresher, lookups, snapshotDir: ctx.snapshotDir });
   registerCalibreRoutes(app, { db, platform, scans, dataDir: ctx.dataDir });
+  registerReaderDeviceRoutes(app, { db, readers, reach: () => reach.get() });
   registerStatsRoutes(app, {
     db,
     sources,
@@ -515,6 +525,15 @@ export function createApp(ctx: AppContext) {
       return {
         ...item,
         details: lib.details.get(id),
+        // Where a reading device last was in this book (reading devices), or null.
+        readerPosition:
+          (db
+            .prepare(
+              'SELECT percentage, read_at AS readAt, device FROM reader_item_activity WHERE item_id = ?',
+            )
+            .get(id) as
+            | { percentage: number | null; readAt: number | null; device: string | null }
+            | undefined) ?? null,
         redirectedFrom: id !== req.params.id ? req.params.id : undefined,
         // Where the online cover came from ("Wrong cover?"), and how many were turned down.
         onlineCover: (() => {
@@ -979,6 +998,7 @@ export function createApp(ctx: AppContext) {
         lookups: { pending: lookups.pending(), running: lookups.isRunning() },
         refresh: refresher.status(),
         storeImports: lastStoreImports(db),
+        readerDevices: readerDiagnostics(readers.summary(), readerStatus(db)),
       };
     }),
   );
@@ -1033,10 +1053,12 @@ export function createApp(ctx: AppContext) {
     sources,
     refresher,
     covers,
+    readers,
     close: async () => {
       clearTimeout(coversAtStart);
       // First, so a lookup run cancelled by closing resumes at the next start.
       await refresher.close();
+      await readers.close();
       await covers.close();
       await lookups.close();
       await scans.close();

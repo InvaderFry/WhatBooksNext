@@ -207,6 +207,12 @@ export interface EmbeddedMetadata {
 
 export interface ItemDetail extends ItemSummary {
   details: ItemDetails;
+  /** Where a reading device last was in this book (reading devices), or null. */
+  readerPosition?: {
+    percentage: number | null;
+    readAt: number | null;
+    device: string | null;
+  } | null;
   files: FileDetail[];
   parse: Record<string, unknown> | null;
   titleSource: 'embedded' | 'filename' | null;
@@ -390,11 +396,17 @@ export interface ScanStatus {
 
 export interface AppState {
   demo: boolean;
+  /** package.json's version, and the commit it was built from (null when unknown). */
+  version?: string | null;
+  commit?: string | null;
+  commitDate?: string | null;
   platform: string;
   folders: number;
   items: number;
   scanRunning: boolean;
   reviewOpen: number;
+  /** Waiting on "From your reader"; null while no sync server is connected (the page is hidden). */
+  readerWaiting?: number | null;
   healthProblems: number;
   lookupsRunning: boolean;
 }

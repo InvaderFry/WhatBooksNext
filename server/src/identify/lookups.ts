@@ -1010,7 +1010,8 @@ async function lookUpOnce(
     for (const r of settled) {
       if (r.status === 'rejected') {
         const e = r.reason as Error;
-        const source = e instanceof SourceError ? e.source : 'openlibrary';
+        const source =
+          e instanceof SourceError && e.source !== 'readersync' ? e.source : 'openlibrary';
         const quota = e instanceof SourceError && e.quota;
         const prev = state.get(itemId, source) as LookupStateRow | undefined;
         // Keep the candidates (and the remembered choice) we had: a failure never erases good
