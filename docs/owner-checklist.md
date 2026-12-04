@@ -179,6 +179,8 @@ Audible import.
 
 ## Part 3: reading devices (about 10 minutes, new 2026-12-04)
 
+**Done 2026-12-04:** connected, scanned, and the one synced book was found in the library.
+
 This checks that whatBooksNext recognises the books your X4, KOReader and Readest sync. It only
 counts for now: nothing in your library changes.
 

@@ -217,8 +217,13 @@ leans on owner-confirmed matches; that's decided from the numbers, not guessed n
 - **Settings → Reading devices** (`web/src/pages/ReaderDevices.tsx`) and a Diagnostics card and
   report lines (host, counts, the list's field names and status words; never titles or the
   username). The password is turned into its MD5 key at once; only the key is kept, in `secrets`.
-- **Not checked on the owner's account yet (R-A1).** The real list's shape, and how many books
-  match by fingerprint, decide the next stages.
+- **Checked on the owner's account (R-A1, 2026-12-04), on Windows:** connected to CrossPoint
+  Sync; after a full scan (3,987 files fingerprinted), the server listed 1 book and it was **found
+  in the library by fingerprint** (binary matching; the device's copy is byte-identical to the
+  drive's). Before the scan the same book showed as "same file name, different file", as expected
+  with no fingerprints yet. One book is a small sample: Stage 2 keeps the counts visible so more
+  books can confirm it. Also found: Settings kept saying "Checking now…" after a check (fixed in
+  0.8.1).
 
 ### Stage 2: forward-only progress
 
