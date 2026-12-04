@@ -197,6 +197,8 @@ counts for now: nothing in your library changes.
 
 ## Part 4: progress from your reader (about 5 minutes, new 2026-12-04)
 
+**Done 2026-12-04:** the book moved forward after a sync.
+
 Your books now move forward on their own when the X4, KOReader or Readest are further on. They
 never move back, and a finished book waits for you (a page to confirm finishes comes later).
 

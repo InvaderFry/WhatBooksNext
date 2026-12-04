@@ -81,7 +81,7 @@ owner has already made. Don't reopen those decisions. Then read the latest
   R-A1 passed on Windows 2026-12-04 (the synced book matched by fingerprint). **Stage 2 built**
   (rules pure in `lib/readerProgress.ts`, applied by `lib/readerApply.ts` after every check and
   scan; log `reader_applied` behind Undo, migration 027; device activity for Still reading?).
-  Owner check R-A2 due. **Next:** Stage 3, the "From your reader" page, when asked.
+  R-A2 passed 2026-12-04. **Next:** Stage 3, the "From your reader" page, when asked.
 - Automatic refresh: due rules are pure in `lib/refresh.ts`; `identify/refresher.ts` runs batches
   through `lookUpItem` (never a second lookup engine). `lookup_state.accepted_source_id` remembers
   the app's own accepted match: lookups keep it (a rival goes to Needs review as "Check this

@@ -251,7 +251,11 @@ Still reading?, the change log and Undo.
 - **How often:** the full list every 15 minutes while the app runs (checked every 5), on connect
   and on Check now. Not the changes feed: one list of a few hundred books is one or two requests,
   and it can't miss anything, so the cursor isn't worth its state.
-- **Not checked on the owner's account yet:** R-A2 below.
+- **Checked on the owner's account (R-A2, 2026-12-04), on Windows:** a book read on the X4 and
+  synced moved forward after Check now. The owner noticed the server keeps showing the furthest
+  point reached, never an earlier one; whether that is CrossPoint Sync's rule or a device setting
+  isn't known. It doesn't matter here: the app takes the furthest position anyway and never moves
+  a book back.
 
 ### Stage 3: the "From your reader" page
 
