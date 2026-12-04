@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, formatDate, STORE_LABELS, type RefreshStatus } from '../api.ts';
 import { LoadError, Notice } from '../components.tsx';
+import type { ReaderSummary } from '../../../server/src/lib/readerDevices.ts';
 
 interface DiagFolder {
   id: string;
@@ -84,6 +85,26 @@ interface Diag {
     reason: string;
     counts: { seen?: number; included?: number; uncertain?: number; added?: number };
   }[];
+  /** Reading devices (stage 1): the sync server's host, counts and its list's shape, no titles. */
+  readerDevices?: {
+    connected: boolean;
+    server: string | null;
+    lastCheckAt: string | null;
+    lastOkAt: string | null;
+    lastError: string | null;
+    counts: ReaderSummary['counts'];
+    fingerprints: { done: number; of: number };
+    shape: {
+      pages: number;
+      books: number;
+      fields: string[];
+      withTitle: number;
+      withFilename: number;
+      historyOnly: number;
+      statuses: Record<string, number>;
+      skipped: number;
+    } | null;
+  };
 }
 
 interface RatingChanges {
@@ -416,6 +437,16 @@ export function Diagnostics() {
                 <p className="small muted">None yet.</p>
               )}
             </div>
+            {diag.readerDevices?.connected && (
+              <div className="card">
+                <h3>Reading devices</h3>
+                <ul className="plain-list small">
+                  {readerLines(diag.readerDevices).map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <HardcoverCheck names={names} />
             <ComicCheck source="metron" title="Metron" names={names} />
             <ComicCheck source="comicvine" title="ComicVine" names={names} />
@@ -513,6 +544,7 @@ function toReport(d: Diag): string {
     ...refreshLines(d.refresh),
     ...(d.audiobooks && d.audiobooks.folders > 0 ? audiobookLines(d.audiobooks) : []),
     ...(d.storeImports ?? []).map(storeImportLine),
+    ...(d.readerDevices?.connected ? readerLines(d.readerDevices) : []),
   ];
   return lines.join('\n');
 }
@@ -527,6 +559,28 @@ function audiobookLines(a: NonNullable<Diag['audiobooks']>): string[] {
     `Audiobook folders: ${a.folders}; audio files: ${a.files.toLocaleString()}${types ? ` (${types})` : ''}`,
     `Read as ${a.books.toLocaleString()} audiobooks: ${a.oneFileBooks.toLocaleString()} of one file, ${a.manyFileBooks.toLocaleString()} of several (the largest has ${a.largestBook.toLocaleString()} files)`,
     `Playing time not known: ${a.noPlayingTime.toLocaleString()} files; not read yet: ${a.notReadYet.toLocaleString()} files`,
+  ];
+}
+
+/** The sync server's list, as counts and field names only (owner check R-A1). */
+function readerLines(r: NonNullable<Diag['readerDevices']>): string[] {
+  const c = r.counts;
+  const sh = r.shape;
+  return [
+    `Reading devices: ${r.server}; last check ${r.lastCheckAt ?? 'never'}${r.lastError ? ` (failed: ${r.lastError})` : ''}; last good ${r.lastOkAt ?? 'never'}`,
+    `On the sync server: ${c.onServer}; in the library ${c.inLibrary} (by file ${c.byFingerprint}, by file name ${c.byFilename}); not in the library ${c.notInLibrary}; same name, different file ${c.sameNameDifferentFile}; in more than one book ${c.ambiguous}`,
+    `Fingerprints: ${r.fingerprints.done} of ${r.fingerprints.of} files`,
+    ...(sh
+      ? [
+          `Server list: ${sh.pages} pages, ${sh.books} books, ${sh.withTitle} with a title, ${sh.withFilename} with a file name, ${sh.historyOnly} history only, ${sh.skipped} unreadable rows`,
+          `Server statuses: ${
+            Object.entries(sh.statuses)
+              .map(([k, n]) => `${k} ${n}`)
+              .join(', ') || 'none'
+          }`,
+          `Server fields: ${sh.fields.join(', ')}`,
+        ]
+      : []),
   ];
 }
 

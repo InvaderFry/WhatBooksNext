@@ -90,6 +90,9 @@ export const BACKUP_EXCLUDED: Record<string, string> = {
   // Which online cover each file-less book has; the pictures aren't in backups either, and both
   // are fetched again after a restore.
   item_covers: 'online covers, fetched again',
+  // The reading-device sync server's list of books: the server's data, downloaded again on the
+  // next check (reading devices plan). The owner's own answers about it are backed up elsewhere.
+  reader_documents: 'the sync server’s list, downloaded again',
 };
 
 export interface Backup {

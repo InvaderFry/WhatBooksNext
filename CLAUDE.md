@@ -76,7 +76,9 @@ owner has already made. Don't reopen those decisions. Then read the latest
 - **Reading devices** (`docs/plans/reading-device-sync.md`, owner decisions 2026-12-04): progress
   from the owner's CrossPoint Sync server (X4, KOReader, Readest), matched by KOReader's partial
   MD5. Read only; forward-only automatic progress; finishes confirmed on a "From your reader"
-  page; books not in the library stay out of it. **Planned, not built.** Stage 1 first.
+  page; books not in the library stay out of it. **Stage 1 built** (fingerprints in the deep
+  pass, `sources/readerSync.ts`, `lib/readerDevices.ts`, Settings → Reading devices; counts only).
+  Waits on the owner's R-A1 numbers before Stage 2.
 - Automatic refresh: due rules are pure in `lib/refresh.ts`; `identify/refresher.ts` runs batches
   through `lookUpItem` (never a second lookup engine). `lookup_state.accepted_source_id` remembers
   the app's own accepted match: lookups keep it (a rival goes to Needs review as "Check this

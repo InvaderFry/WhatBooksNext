@@ -195,6 +195,8 @@ describe('deep pass', () => {
     await scan();
     expect(file('broken.epub')).toMatchObject({ problem: 'corrupt' });
     expect(itemOf('broken.epub')).toBeDefined(); // still in the library, by its name
+    // A reader may still open it: its fingerprint needs only its bytes, and isn't asked again.
+    expect(file('broken.epub').reader_md5).toMatch(/^[0-9a-f]{32}$/);
     runner.tasks.length = 0;
     await scan();
     expect(runner.readsOf('broken.epub')).toEqual(['read']);
@@ -209,7 +211,8 @@ describe('deep pass', () => {
     await addFolder(db, platform, { path: drive });
     await scan();
     expect(runner.readsOf('a.epub')).toEqual(['read', 'full_hash']);
-    expect(runner.readsOf('c.mobi')).toEqual(['full_hash']); // light formats: hashed only
+    // Light formats: no details read, only the reading devices' fingerprint and the full hash.
+    expect(runner.readsOf('c.mobi')).toEqual(['reader_md5', 'full_hash']);
     runner.tasks.length = 0;
     await scan();
     expect(runner.tasks).toEqual([]);

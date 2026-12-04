@@ -5,6 +5,7 @@ import { HistoryImport } from './HistoryImport.tsx';
 import { CalibreImport } from './CalibreImport.tsx';
 import { CsvImport, StorePurchaseImport } from './StoreBooks.tsx';
 import { OnlineSettings } from './OnlineSettings.tsx';
+import { ReaderDevicesSection } from './ReaderDevices.tsx';
 import { TopicsSection } from './Tune.tsx';
 import { hrefFor, onLinkClick } from '../url.ts';
 
@@ -107,6 +108,7 @@ export function Settings({
       </section>
 
       <OnlineSettings />
+      <ReaderDevicesSection />
       <CsvImport />
       <StorePurchaseImport onChanged={onLibraryChanged} />
       <CalibreImport />
@@ -132,6 +134,7 @@ export function Settings({
 const TOC: [string, string][] = [
   ['folders-h', 'Folders'],
   ['online-settings-h', 'Online lookups'],
+  ['reader-devices-h', 'Reading devices'],
   ['csv-h', 'Store books'],
   ['calibre-h', 'Calibre'],
   ['history-import-h', 'Reading history'],

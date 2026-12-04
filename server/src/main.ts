@@ -56,7 +56,7 @@ async function main() {
   }
 
   const webDist = path.join(ROOT, 'web', 'dist');
-  const { app, close, refresher } = createApp({
+  const { app, close, refresher, readers } = createApp({
     db,
     platform,
     port,
@@ -78,6 +78,8 @@ async function main() {
     console.log('Keep this window open while you use the app. Press Ctrl+C to stop.');
     // Automatic refresh checks a few minutes after start, then every ten minutes (never in the demo).
     refresher.startTimers();
+    // Reading devices: the sync server's list once a day (never in the demo).
+    readers.startTimers();
   });
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {

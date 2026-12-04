@@ -59,6 +59,8 @@ import { registerOperationRoutes } from './routes/operations.ts';
 import { registerStoreRoutes } from './routes/store.ts';
 import { lastStoreImports } from './lib/storePurchases.ts';
 import { registerCalibreRoutes } from './routes/calibre.ts';
+import { registerReaderDeviceRoutes } from './routes/readerDevices.ts';
+import { ReaderDevices, readerDiagnostics, readerStatus } from './lib/readerDevices.ts';
 import { registerHistoryImportRoutes } from './routes/historyImport.ts';
 import { registerStatsRoutes } from './routes/stats.ts';
 import { loadRankData } from './lib/rankData.ts';
@@ -167,6 +169,8 @@ export function createApp(ctx: AppContext) {
     if (coversAllowed() && !lookups.isRunning()) covers.start();
   }, 60_000);
   coversAtStart.unref?.();
+  // Reading devices: the owner's sync server, read once a day and on Check now (stage 1).
+  const readers = new ReaderDevices(db, { demo: ctx.demo, fetcher: ctx.fetcher });
   const reach = new Reachability(ctx);
   const app = express();
   app.disable('x-powered-by');
@@ -236,6 +240,7 @@ export function createApp(ctx: AppContext) {
   registerHistoryImportRoutes(app, db);
   registerRefreshRoutes(app, { db, refresher, lookups, snapshotDir: ctx.snapshotDir });
   registerCalibreRoutes(app, { db, platform, scans, dataDir: ctx.dataDir });
+  registerReaderDeviceRoutes(app, readers);
   registerStatsRoutes(app, {
     db,
     sources,
@@ -979,6 +984,7 @@ export function createApp(ctx: AppContext) {
         lookups: { pending: lookups.pending(), running: lookups.isRunning() },
         refresh: refresher.status(),
         storeImports: lastStoreImports(db),
+        readerDevices: readerDiagnostics(readers.summary(), readerStatus(db)),
       };
     }),
   );
@@ -1033,10 +1039,12 @@ export function createApp(ctx: AppContext) {
     sources,
     refresher,
     covers,
+    readers,
     close: async () => {
       clearTimeout(coversAtStart);
       // First, so a lookup run cancelled by closing resumes at the next start.
       await refresher.close();
+      await readers.close();
       await covers.close();
       await lookups.close();
       await scans.close();

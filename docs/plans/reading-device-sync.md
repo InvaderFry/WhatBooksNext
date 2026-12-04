@@ -196,6 +196,30 @@ partial MD5s worked out in the test. **Owner check R-A1** below: connect, then r
 If few books match by fingerprint, the copies on the devices differ from the drive's, and the plan
 leans on owner-confirmed matches; that's decided from the numbers, not guessed now.
 
+#### Built (2026-12-04)
+
+- **Fingerprints:** `readerMd5` / `readerFilenameMd5` in `scan/formats/hash.ts`. The deep pass has
+  a new stage `reader_md5` (version 1) for every non-audio file: a file whose details are read gets
+  it from that same read; others (light formats such as MOBI, files read before this stage
+  existed) get a 12 KiB read through the guard. A damaged file still gets one (a reader may open
+  it). A changed file loses it in the light pass, like its other hashes. Migration 026 adds
+  `files.reader_md5` and `reader_documents`.
+- **Client:** `sources/readerSync.ts`, on the shared polite client (`ClientName` adds
+  `readersync`; it is never a lookup source). Only GETs, never cached; `x-auth-user` and the MD5
+  key. `normaliseServerUrl` adds https and refuses plain http except to this PC or the home
+  network. Shapes are from CrossPoint Sync's docs; fixtures `fixtures/sources/readersync-*.json`
+  are invented.
+- **Matching and counts:** `lib/readerDevices.ts`. `readerMatches` works matches out when asked
+  (fingerprint, else filename MD5; a fingerprint in two books counts for neither); nothing about a
+  match is stored. Counts include "same file name, different file", the sign that the device's copy
+  differs from the drive's. The list is replaced on each good check; a failed check keeps the last
+  one and says why. Downloaded on connect, on Check now and once a day while the app runs.
+- **Settings → Reading devices** (`web/src/pages/ReaderDevices.tsx`) and a Diagnostics card and
+  report lines (host, counts, the list's field names and status words; never titles or the
+  username). The password is turned into its MD5 key at once; only the key is kept, in `secrets`.
+- **Not checked on the owner's account yet (R-A1).** The real list's shape, and how many books
+  match by fingerprint, decide the next stages.
+
 ### Stage 2: forward-only progress
 
 `lib/readerSync.ts` (pure, with sentence tests covering every rule above), the changes feed, start

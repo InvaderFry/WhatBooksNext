@@ -8,7 +8,13 @@
 export type SourceName =
   'openlibrary' | 'anilist' | 'hardcover' | 'metron' | 'comicvine' | 'calibre' | 'demo';
 
-export const SOURCE_LABELS: Record<SourceName, string> = {
+/**
+ * Everything the polite client talks to: the lookup sources, and the owner's reading-device sync
+ * server (reading devices plan), which is never asked about books' details.
+ */
+export type ClientName = SourceName | 'readersync';
+
+export const SOURCE_LABELS: Record<ClientName, string> = {
   openlibrary: 'Open Library',
   anilist: 'AniList',
   hardcover: 'Hardcover',
@@ -17,6 +23,7 @@ export const SOURCE_LABELS: Record<SourceName, string> = {
   // The owner's own Calibre library (§14): curated metadata, read from a copy of metadata.db.
   calibre: 'Calibre',
   demo: 'Demo source (invented)',
+  readersync: 'Reading devices sync server',
 };
 
 /** What we ask a source: built from the item's facts. */
@@ -120,12 +127,12 @@ export interface PublishedSeries {
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 export class SourceError extends Error {
-  readonly source: SourceName;
+  readonly source: ClientName;
   /** True for problems worth retrying later (timeouts, 429, 5xx). */
   readonly transient: boolean;
   /** The source's daily allowance is used up: not this book's fault, try again tomorrow. */
   readonly quota: boolean;
-  constructor(source: SourceName, message: string, transient: boolean, quota = false) {
+  constructor(source: ClientName, message: string, transient: boolean, quota = false) {
     super(message);
     this.source = source;
     this.transient = transient;

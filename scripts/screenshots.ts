@@ -738,6 +738,63 @@ try {
         await p.unroute('**/api/lookups/fresh');
       },
     ],
+    // Reading devices (stage 1): the demo never goes online, so the card is shown with an
+    // invented connection. Behaviour is covered by app.readerDevices.test.ts.
+    ...(['off', 'on'] as const).map(
+      (state) =>
+        [
+          `settings-reader-devices-${state}`,
+          '/?view=settings',
+          async (p: import('playwright').Page) => {
+            const base = {
+              connected: false,
+              server: null,
+              username: null,
+              defaultServer: 'https://sync.crosspointreader.com',
+              demo: false,
+              lastCheckAt: null,
+              lastOkAt: null,
+              lastError: null,
+              checking: false,
+              counts: {
+                onServer: 0,
+                inLibrary: 0,
+                byFingerprint: 0,
+                byFilename: 0,
+                ambiguous: 0,
+                notInLibrary: 0,
+                sameNameDifferentFile: 0,
+              },
+              fingerprints: { done: 3120, of: 3214 },
+            };
+            const json =
+              state === 'off'
+                ? base
+                : {
+                    ...base,
+                    connected: true,
+                    server: 'https://sync.crosspointreader.com',
+                    username: 'reader',
+                    lastCheckAt: '2026-12-04T09:40:00.000Z',
+                    lastOkAt: '2026-12-04T09:40:00.000Z',
+                    counts: {
+                      onServer: 312,
+                      inLibrary: 140,
+                      byFingerprint: 138,
+                      byFilename: 2,
+                      ambiguous: 0,
+                      notInLibrary: 172,
+                      sameNameDifferentFile: 6,
+                    },
+                  };
+            await p.route('**/api/reader-devices', (route) => route.fulfill({ json }));
+            await p.reload();
+            await p.waitForLoadState('networkidle');
+            await p.locator('#reader-devices-h').scrollIntoViewIfNeeded();
+            await p.unroute('**/api/reader-devices');
+          },
+        ] as [string, string, (p: import('playwright').Page) => Promise<void>],
+    ),
     [
       'item-look-up-again',
       '/?view=library&q=glass',

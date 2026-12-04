@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "document": "11112222333344445555666677778888",
+      "title": "A Library Loan Story",
+      "author": "Someone Invented",
+      "filename": "library-loan.epub",
+      "percentage": null,
+      "progress": null,
+      "device_id": null,
+      "device": null,
+      "timestamp": 1790000000,
+      "status": "finished",
+      "status_at": 1790000000,
+      "history_only": true
+    }
+  ],
+  "next": null
+}

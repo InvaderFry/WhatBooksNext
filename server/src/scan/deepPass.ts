@@ -15,6 +15,7 @@ import { nowIso, parseJson } from '../util.ts';
 import { joinRel, resolveFolderRoot, type FolderRow } from './folders.ts';
 import type { Task } from './formats/index.ts';
 import type { MetaResult, Problem } from './formats/types.ts';
+import { READER_MD5_MAX_BYTES } from './formats/hash.ts';
 import { guardedRead } from './guard.ts';
 import type { CancelToken } from './lightPass.ts';
 import { TaskError, type TaskRunner } from './pool.ts';
@@ -28,7 +29,7 @@ import { TaskError, type TaskRunner } from './pool.ts';
  * at the current version: a cancelled or interrupted scan resumes where it stopped, and
  * failures are retried (§9.6). Raise a version when its reader improves.
  */
-export const STAGE_VERSIONS = { meta: 4, thumb: 2, full_hash: 1 } as const;
+export const STAGE_VERSIONS = { meta: 4, thumb: 2, full_hash: 1, reader_md5: 1 } as const;
 type Stage = keyof typeof STAGE_VERSIONS;
 
 /**
@@ -172,7 +173,17 @@ export async function runDeepPass(o: DeepPassOptions): Promise<DeepPassResult> {
     coversDir !== null &&
     (f.format !== 'audio' || coverFrom.has(f.id)) &&
     (needs(f, 'thumb') || coverMissing(f));
-  const toRead = targets.filter((f) => DEEP.has(f.format) && (needs(f, 'meta') || wantsCover(f)));
+  // KOReader's fingerprint (reading devices plan): every ebook and comic file, not audio. A file
+  // the details read covers gets it from that read; the others need only a 12 KiB read.
+  const wantsReaderMd5 = (f: Target) => f.format !== 'audio' && needs(f, 'reader_md5');
+  const toRead = targets.filter(
+    (f) => (DEEP.has(f.format) && (needs(f, 'meta') || wantsCover(f))) || wantsReaderMd5(f),
+  );
+  // Bytes the read will touch, for the estimate: a fingerprint alone is 12 KiB, not the file.
+  const readBytes = (f: Target) =>
+    DEEP.has(f.format) && (needs(f, 'meta') || wantsCover(f))
+      ? f.size
+      : Math.min(f.size, READER_MD5_MAX_BYTES);
   // Audio isn't fingerprinted in full: a library of recordings is hundreds of gigabytes, and
   // copies of a part are already recognised by name and size (§11.3 rule 1).
   const toHash = targets.filter(
@@ -183,7 +194,7 @@ export async function runDeepPass(o: DeepPassOptions): Promise<DeepPassResult> {
     phase: 'reading',
     toRead: toRead.length,
     read: 0,
-    bytesToRead: toRead.reduce((n, f) => n + f.size, 0),
+    bytesToRead: toRead.reduce((n, f) => n + readBytes(f), 0),
     bytesRead: 0,
     toHash: toHash.length,
     hashed: 0,
@@ -248,9 +259,24 @@ export async function runDeepPass(o: DeepPassOptions): Promise<DeepPassResult> {
   };
   const hashedEarly = new Set<string>();
 
+  const saveReaderMd5 = (id: string, md5: string) => {
+    db.prepare('UPDATE files SET reader_md5 = ? WHERE id = ?').run(md5, id);
+    markStage.run('reader_md5', STAGE_VERSIONS.reader_md5, id);
+  };
+
+  const stagesOf = db.prepare('SELECT stages FROM files WHERE id = ?').pluck();
+  const fingerprinted = (id: string) =>
+    parseJson<Record<string, number>>(stagesOf.get(id) as string, {}).reader_md5 ===
+    STAGE_VERSIONS.reader_md5;
+
   const readOne = async (f: Target) => {
+    const bytes = readBytes(f);
+    // A file the guard just turned away (online-only, changed) isn't asked again in this read.
+    let refused = false;
+    // The details read failed and its problem is recorded: a fingerprint failure adds nothing.
+    let failed = false;
     try {
-      if (needs(f, 'meta')) {
+      if (DEEP.has(f.format) && needs(f, 'meta')) {
         // One guard check, then one read for details and cover (§9.5: the check comes
         // immediately before the read it authorises).
         const task: Task = {
@@ -261,16 +287,19 @@ export async function runDeepPass(o: DeepPassOptions): Promise<DeepPassResult> {
           wantCover: wantsCover(f),
         };
         const out = await guardedRead(db, platform, runner, f, task, timeLimit(f));
-        if (!out.ok) progress.refused++;
-        else if (out.result.kind === 'read') {
+        if (!out.ok) {
+          progress.refused++;
+          refused = true;
+        } else if (out.result.kind === 'read') {
           const r = out.result;
           writeMeta(db, f.id, r.meta, r.partialHash);
           markStage.run('meta', STAGE_VERSIONS.meta, f.id);
+          if (f.format !== 'audio') saveReaderMd5(f.id, r.readerMd5);
           changed.add(f.id);
           if (r.jpeg !== undefined && !r.meta.notComic) saveCover(f.id, r.jpeg);
           if (r.fullHash) saveFullHash(f.id, r.fullHash);
         }
-      } else if (wantsCover(f)) {
+      } else if (DEEP.has(f.format) && wantsCover(f)) {
         // Details are known; only the cover is missing (e.g. after a restore).
         const out = await guardedRead(
           db,
@@ -280,14 +309,36 @@ export async function runDeepPass(o: DeepPassOptions): Promise<DeepPassResult> {
           { kind: 'thumb', file: f.abs, format: f.format, ext: f.ext },
           timeLimit(f),
         );
-        if (!out.ok) progress.refused++;
-        else if (out.result.kind === 'thumb') saveCover(f.id, out.result.jpeg);
+        if (!out.ok) {
+          progress.refused++;
+          refused = true;
+        } else if (out.result.kind === 'thumb') saveCover(f.id, out.result.jpeg);
       }
     } catch (err) {
+      failed = true;
       recordProblem(f.id, err);
     }
+    // On its own: a file whose details can't be read (damaged, say) may still open on a reader,
+    // and its fingerprint needs nothing but its bytes.
+    if (!refused && wantsReaderMd5(f) && !fingerprinted(f.id)) {
+      try {
+        const out = await guardedRead(
+          db,
+          platform,
+          runner,
+          f,
+          { kind: 'reader_md5', file: f.abs },
+          timeLimit(f),
+        );
+        if (!out.ok) progress.refused++;
+        else if (out.result.kind === 'reader_md5') saveReaderMd5(f.id, out.result.readerMd5);
+      } catch (err) {
+        // Reported only when nothing else was: the details read already said what went wrong.
+        if (!failed) recordProblem(f.id, err);
+      }
+    }
     progress.read++;
-    progress.bytesRead += f.size;
+    progress.bytesRead += bytes;
     report();
   };
 

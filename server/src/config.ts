@@ -551,3 +551,28 @@ export const COVER_RETRY_DAYS = 30;
 
 /** Opening pages need legible title/credit text when enlarged; bounded to keep rendering cheap. */
 export const PAGE_PREVIEW_MAX_SIDE = 1000;
+
+// ---- Reading devices (docs/plans/reading-device-sync.md) -------------------------------------
+
+/**
+ * The owner's sync server (CrossPoint Sync) is a free hosted service with no published request
+ * limit. One request a second at most is gentle; a full list of a few hundred books is one
+ * request, and a check is a handful. Assumption.
+ */
+export const READER_SYNC_MIN_INTERVAL_MS = 1000;
+
+/** Books per page of the server's list: its documented maximum (500). */
+export const READER_SYNC_PAGE = 500;
+
+/** At most this many pages in one check (50,000 books): a cap so a broken cursor can't loop. */
+export const READER_SYNC_MAX_PAGES = 100;
+
+/**
+ * The full list is downloaded at most this often on its own (plus on connect and Check now).
+ * Stage 1 changes nothing in the library, so once a day keeps Settings' counts current. Plan.
+ */
+export const READER_SYNC_LIST_HOURS = 24;
+
+/** How often the app checks whether a list is due, while it runs; the first check after start. */
+export const READER_SYNC_CHECK_MS = 60 * 60 * 1000;
+export const READER_SYNC_FIRST_CHECK_MS = 2 * 60 * 1000;

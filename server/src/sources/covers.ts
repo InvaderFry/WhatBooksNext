@@ -1,7 +1,7 @@
-import type { SourceName } from './types.ts';
+import type { ClientName } from './types.ts';
 
 /** Public image hosts used by our sources. Never accept local addresses or arbitrary URLs. */
-export const COVER_HOSTS: Partial<Record<SourceName, string[]>> = {
+export const COVER_HOSTS: Partial<Record<ClientName, string[]>> = {
   hardcover: ['cdn.hardcover.app', 'assets.hardcover.app', 'images.hardcover.app'],
   metron: ['static.metron.cloud', 'metron.cloud'],
   comicvine: ['comicvine.gamespot.com', 'comicvine1.cbsistatic.com'],
@@ -12,7 +12,7 @@ export const COVER_ORIGINS = [...new Set(Object.values(COVER_HOSTS).flat())].map
   (h) => `https://${h}`,
 );
 
-export function sourceCoverUrl(source: SourceName, value: unknown): string | undefined {
+export function sourceCoverUrl(source: ClientName, value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   try {
     const u = new URL(value);
@@ -36,7 +36,7 @@ export function sourceCoverUrl(source: SourceName, value: unknown): string | und
  * ia….us.archive.org server; owner decision 2026-11-15). Same rules otherwise: https, no
  * user name or password, the usual port. Undefined means refuse it.
  */
-export function coverRedirectUrl(source: SourceName, value: string): string | undefined {
+export function coverRedirectUrl(source: ClientName, value: string): string | undefined {
   const listed = sourceCoverUrl(source, value);
   if (listed || source !== 'openlibrary') return listed;
   try {

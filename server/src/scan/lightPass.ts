@@ -252,6 +252,7 @@ export function applyFolderListing(
        stages = @stages,
        partial_hash = CASE WHEN @changed THEN NULL ELSE partial_hash END,
        full_hash = CASE WHEN @changed THEN NULL ELSE full_hash END,
+       reader_md5 = CASE WHEN @changed THEN NULL ELSE reader_md5 END,
        -- A changed file is read afresh: what the old contents said no longer holds.
        metadata = CASE WHEN @changed THEN NULL ELSE metadata END,
        pdf_type = CASE WHEN @changed THEN NULL ELSE pdf_type END,

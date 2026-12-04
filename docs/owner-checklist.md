@@ -177,6 +177,22 @@ Audible import.
     pages** on its page. Fill in the full title (and the ISBN from its copyright page, if
     you can see one), then press **Use these details in search**. Is the right book offered?
 
+## Part 3: reading devices (about 10 minutes, new 2026-12-04)
+
+This checks that whatBooksNext recognises the books your X4, KOReader and Readest sync. It only
+counts for now: nothing in your library changes.
+
+35. Update the app (see the top of this page), then open **Settings → Reading devices**.
+36. The **Server address** is filled in already (`https://sync.crosspointreader.com`). Type your
+    sync **Username** and **Password**: the same ones as on the X4 (Settings → System → KOReader
+    Sync). Press **Test and save**. Does it say **Connected**?
+37. Plug in the E: drive and press **Scan now** under Library folders. When it's done, go back to
+    Reading devices and press **Check now**. The line "Your books checked so far" disappears once
+    every book has been read.
+38. Send the numbers it shows: books on your sync server, found in your library, not in your
+    library, and the "same file name, but a different file" line if there is one. Or press
+    **Diagnostics → Copy report** and paste it: it has the same numbers and no titles.
+
 ## You can skip these
 
 - **iCloud or OneDrive downloads:** you have neither on the PC, so there's nothing to test.
@@ -188,4 +204,5 @@ Audible import.
 - Part 1: your yes/no for each of the 5 situations, plus anything you had to correct.
 - Part 2: worked / didn't work / skipped for checks 1–34, and what happened for any that didn't
   work.
+- Part 3: the numbers from step 38.
 - **Settings → Diagnostics → Copy report** (it leaves out folder names unless you tick the box).
