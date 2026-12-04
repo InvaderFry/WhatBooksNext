@@ -309,6 +309,8 @@ describe('Settings → Reading devices', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       connected: true,
+      // The answer comes once the check is over: it mustn't still say "Checking now".
+      checking: false,
       server: 'https://sync.example.org',
       username: 'reader',
       lastError: null,
@@ -391,6 +393,7 @@ describe('Settings → Reading devices', () => {
     server.items = [book(md5('two'))];
     const res = await api.post('/api/reader-devices/check');
     expect(res.body.counts.onServer).toBe(1);
+    expect(res.body.checking).toBe(false);
   });
 
   it('forgets the login and the list on Turn off', async () => {

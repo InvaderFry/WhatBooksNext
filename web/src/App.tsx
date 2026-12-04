@@ -215,6 +215,28 @@ export function App() {
         {view === 'tune' && <Tune key={dataVersion} />}
         {view === 'stats' && <Stats key={dataVersion} />}
       </main>
+      {state?.version && <VersionFooter state={state} />}
     </>
+  );
+}
+
+/**
+ * Which version is running, on every page: the owner checks it after an update (the start script
+ * also warns about an old copy). Diagnostics → App has the full details.
+ */
+function VersionFooter({ state }: { state: AppState }) {
+  const date = state.commitDate ? new Date(state.commitDate) : null;
+  return (
+    <footer className="app-footer">
+      whatBooksNext {state.version}
+      {date && !Number.isNaN(date.getTime()) && (
+        <>
+          {' '}
+          · from{' '}
+          {date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+        </>
+      )}
+      {state.commit && <> · {state.commit.slice(0, 7)}</>}
+    </footer>
   );
 }

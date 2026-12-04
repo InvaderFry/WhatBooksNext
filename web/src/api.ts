@@ -390,6 +390,10 @@ export interface ScanStatus {
 
 export interface AppState {
   demo: boolean;
+  /** package.json's version, and the commit it was built from (null when unknown). */
+  version?: string | null;
+  commit?: string | null;
+  commitDate?: string | null;
   platform: string;
   folders: number;
   items: number;

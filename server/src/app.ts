@@ -211,6 +211,7 @@ export function createApp(ctx: AppContext) {
       // The start script compares these with the files on disk, to spot an old copy still running.
       version: appVersion().version,
       commit: appVersion().commit,
+      commitDate: appVersion().commitDate,
       platform: platform.name,
       folders: db.prepare('SELECT COUNT(*) FROM folders').pluck().get(),
       items: db.prepare('SELECT COUNT(*) FROM items').pluck().get(),

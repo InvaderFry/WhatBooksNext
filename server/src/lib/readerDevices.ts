@@ -302,10 +302,11 @@ export class ReaderDevices {
         setSetting(this.db, STATUS, { ...prev, lastCheckAt: at, lastError: msg });
       }
     })()
-      .then(() => this.summary())
+      // Cleared before the summary is made, so the answer doesn't say it is still checking.
       .finally(() => {
         this.running = null;
-      });
+      })
+      .then(() => this.summary());
     return this.running;
   }
 
