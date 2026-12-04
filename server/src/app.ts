@@ -129,6 +129,8 @@ export function createApp(ctx: AppContext) {
   const previews = new PagePreviews(db, platform, ctx.dataDir, ctx.runner);
   const sources = new Sources(db, { demo: ctx.demo, fetcher: ctx.fetcher });
   const lookups = new LookupManager(db, sources);
+  // Reading devices: the owner's sync server, read every quarter hour and on Check now.
+  const readers = new ReaderDevices(db, { demo: ctx.demo, fetcher: ctx.fetcher });
   // Series rows are rebuilt from stored facts (§12.5). Doing it at start brings a database
   // that predates them (or a rule change) up to date without a scan.
   syncSeries(db);
@@ -147,6 +149,8 @@ export function createApp(ctx: AppContext) {
     onFinished: (s) => {
       if (s.status === 'failed') lookups.invalidate();
       else lookUpNew();
+      // New fingerprints can match books already on the reading devices' server.
+      readers.apply();
     },
   });
   const refresher = new RefreshScheduler(db, sources, lookups, scans, {
@@ -169,8 +173,6 @@ export function createApp(ctx: AppContext) {
     if (coversAllowed() && !lookups.isRunning()) covers.start();
   }, 60_000);
   coversAtStart.unref?.();
-  // Reading devices: the owner's sync server, read once a day and on Check now (stage 1).
-  const readers = new ReaderDevices(db, { demo: ctx.demo, fetcher: ctx.fetcher });
   const reach = new Reachability(ctx);
   const app = express();
   app.disable('x-powered-by');
@@ -241,7 +243,7 @@ export function createApp(ctx: AppContext) {
   registerHistoryImportRoutes(app, db);
   registerRefreshRoutes(app, { db, refresher, lookups, snapshotDir: ctx.snapshotDir });
   registerCalibreRoutes(app, { db, platform, scans, dataDir: ctx.dataDir });
-  registerReaderDeviceRoutes(app, readers);
+  registerReaderDeviceRoutes(app, db, readers);
   registerStatsRoutes(app, {
     db,
     sources,
@@ -521,6 +523,15 @@ export function createApp(ctx: AppContext) {
       return {
         ...item,
         details: lib.details.get(id),
+        // Where a reading device last was in this book (reading devices), or null.
+        readerPosition:
+          (db
+            .prepare(
+              'SELECT percentage, read_at AS readAt, device FROM reader_item_activity WHERE item_id = ?',
+            )
+            .get(id) as
+            | { percentage: number | null; readAt: number | null; device: string | null }
+            | undefined) ?? null,
         redirectedFrom: id !== req.params.id ? req.params.id : undefined,
         // Where the online cover came from ("Wrong cover?"), and how many were turned down.
         onlineCover: (() => {

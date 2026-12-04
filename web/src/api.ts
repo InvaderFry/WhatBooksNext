@@ -207,6 +207,12 @@ export interface EmbeddedMetadata {
 
 export interface ItemDetail extends ItemSummary {
   details: ItemDetails;
+  /** Where a reading device last was in this book (reading devices), or null. */
+  readerPosition?: {
+    percentage: number | null;
+    readAt: number | null;
+    device: string | null;
+  } | null;
   files: FileDetail[];
   parse: Record<string, unknown> | null;
   titleSource: 'embedded' | 'filename' | null;

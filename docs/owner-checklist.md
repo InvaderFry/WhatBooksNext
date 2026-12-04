@@ -195,6 +195,20 @@ counts for now: nothing in your library changes.
     library, and the "same file name, but a different file" line if there is one. Or press
     **Diagnostics → Copy report** and paste it: it has the same numbers and no titles.
 
+## Part 4: progress from your reader (about 5 minutes, new 2026-12-04)
+
+Your books now move forward on their own when the X4, KOReader or Readest are further on. They
+never move back, and a finished book waits for you (a page to confirm finishes comes later).
+
+39. Update the app (see the top of this page). Open a book on the X4 that's in your library, read
+    a few pages past where you were, and sync (KOReader Sync → Push progress, or let it sync on
+    its own).
+40. In whatBooksNext, **Settings → Reading devices → Check now**. Under **Moved forward from your
+    devices**, is the book there, e.g. "Not started → Into it"? Open it: under its progress, does
+    it say "On your reading device (CrossPoint): N%"?
+41. Press **Undo** next to it. Does the book go back? Press **Check now** again: it should stay
+    back until you read further on the device.
+
 ## You can skip these
 
 - **iCloud or OneDrive downloads:** you have neither on the PC, so there's nothing to test.
@@ -207,4 +221,5 @@ counts for now: nothing in your library changes.
 - Part 2: worked / didn't work / skipped for checks 1–34, and what happened for any that didn't
   work.
 - Part 3: the numbers from step 38.
+- Part 4: worked / didn't work for steps 40 and 41, and anything that moved that shouldn't have.
 - **Settings → Diagnostics → Copy report** (it leaves out folder names unless you tick the box).

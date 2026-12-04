@@ -120,6 +120,14 @@ export function loadRankData(db: DB, reach: FolderReachability): RankData {
         .all() as ItemFactRow[]
     ).map((r) => [r.id, r]),
   );
+  // Reading devices: the latest position a device saved, per book ("Still reading?").
+  const deviceRead = new Map(
+    (
+      db
+        .prepare('SELECT item_id, read_at FROM reader_item_activity WHERE read_at IS NOT NULL')
+        .all() as { item_id: string; read_at: number }[]
+    ).map((r) => [r.item_id, new Date(r.read_at * 1000).toISOString()]),
+  );
   const fileDates = new Map<string, { ms: number; folderId: string }[]>();
   for (const r of db
     .prepare(
@@ -220,6 +228,7 @@ export function loadRankData(db: DB, reach: FolderReachability): RankData {
       matchConfirmed:
         Boolean(override && override !== 'none') || u.some((m) => m.evidence.isbn === 'strong'),
       historyOnly: historyOnly.has(i.id),
+      deviceReadAt: deviceRead.get(i.id) ?? null,
       work:
         f?.match_source &&
         f.match_source_id &&

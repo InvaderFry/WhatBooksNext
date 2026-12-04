@@ -159,6 +159,7 @@ export function ItemPage({
         <section aria-labelledby="progress-h" className="card">
           <h2 id="progress-h">Progress</h2>
           <ProgressButtons user={u} onSave={save} />
+          {item.readerPosition && <ReaderPositionLine p={item.readerPosition} />}
           {u.progress === 'dnf' && (
             <fieldset className="radio-row">
               <legend>Why? (optional — only “Not for me” counts as a dislike)</legend>
@@ -1000,6 +1001,22 @@ function OnlineCoverNote({
           </button>
         </>
       )}
+    </p>
+  );
+}
+
+/**
+ * Where a reading device last was in this book (reading devices plan). Progress moves forward from
+ * it on its own; a finish waits for the owner.
+ */
+function ReaderPositionLine({ p }: { p: NonNullable<ItemDetail['readerPosition']> }) {
+  const pct = p.percentage === null ? null : Math.floor(p.percentage * 100);
+  const when = p.readAt === null ? null : formatDate(new Date(p.readAt * 1000).toISOString());
+  return (
+    <p className="small muted">
+      On your reading device{p.device ? ` (${p.device})` : ''}:{' '}
+      {pct === null ? 'position not known' : `${pct}%`}
+      {when ? `, ${when}` : ''}.
     </p>
   );
 }

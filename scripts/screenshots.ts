@@ -738,7 +738,7 @@ try {
         await p.unroute('**/api/lookups/fresh');
       },
     ],
-    // Reading devices (stage 1): the demo never goes online, so the card is shown with an
+    // Reading devices (stages 1–2): the demo never goes online, so the card is shown with an
     // invented connection. Behaviour is covered by app.readerDevices.test.ts.
     ...(['off', 'on'] as const).map(
       (state) =>
@@ -787,11 +787,39 @@ try {
                       sameNameDifferentFile: 6,
                     },
                   };
+            const change = (
+              id: string,
+              title: string,
+              to: string,
+              pct: number,
+              undone = false,
+            ) => ({
+              id,
+              itemId: id,
+              title,
+              from: 'not_started',
+              to,
+              device: 'CrossPoint',
+              percentage: pct,
+              readAt: 1796380000,
+              appliedAt: '2026-12-04T09:40:00.000Z',
+              undoneAt: undone ? '2026-12-04T09:45:00.000Z' : null,
+              canUndo: !undone,
+            });
+            const changes = [
+              change('c1', 'The Lantern Orchard', 'halfway', 0.52),
+              change('c2', 'Quiet Harbour', 'nearly_done', 0.91),
+              change('c3', 'A Map of Small Rivers', 'sampled', 0.03, true),
+            ];
             await p.route('**/api/reader-devices', (route) => route.fulfill({ json }));
+            await p.route('**/api/reader-devices/changes', (route) =>
+              route.fulfill({ json: { changes } }),
+            );
             await p.reload();
             await p.waitForLoadState('networkidle');
             await p.locator('#reader-devices-h').scrollIntoViewIfNeeded();
             await p.unroute('**/api/reader-devices');
+            await p.unroute('**/api/reader-devices/changes');
           },
         ] as [string, string, (p: import('playwright').Page) => Promise<void>],
     ),

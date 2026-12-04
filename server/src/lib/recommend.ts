@@ -55,6 +55,8 @@ export interface RankItem {
   work?: string | null;
   /** Only read elsewhere, not owned (§7 'history' location). Teaches taste, never recommended. */
   historyOnly: boolean;
+  /** When a reading device last saved a position in this book (ISO), if it has (reading devices). */
+  deviceReadAt?: string | null;
   series: {
     /** The series id: one-per-series and gaps work on it. */
     key: string;

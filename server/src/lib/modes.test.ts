@@ -437,4 +437,18 @@ describe('Still reading? (§13.6)', () => {
       [stale.id],
     );
   });
+
+  it('doesn’t ask about a book read on a reading device lately', () => {
+    const onDevice = item({
+      user: { progress: 'halfway', progressAt: '2026-07-01T10:00:00Z' },
+      deviceReadAt: '2026-11-01T10:00:00.000Z',
+    });
+    const longAgo = item({
+      user: { progress: 'halfway', progressAt: '2026-07-01T10:00:00Z' },
+      deviceReadAt: '2026-06-01T10:00:00.000Z',
+    });
+    expect(stillReadingDue([onDevice, longAgo], '2026-11-10').map((i) => i.id)).toEqual([
+      longAgo.id,
+    ]);
+  });
 });

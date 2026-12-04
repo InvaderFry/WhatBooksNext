@@ -1977,3 +1977,13 @@ kbd {
   font-size: 0.8rem;
   color: var(--muted);
 }
+.reader-changes {
+  margin-top: 1rem;
+}
+.reader-changes h3 {
+  font-size: 1rem;
+  margin: 0 0 0.3rem;
+}
+.reader-changes li {
+  margin: 0.25rem 0;
+}

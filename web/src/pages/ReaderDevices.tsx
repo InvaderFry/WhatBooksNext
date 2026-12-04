@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { ReaderChange } from '../../../server/src/lib/readerApply.ts';
 import type { ReaderSummary } from '../../../server/src/lib/readerDevices.ts';
-import { api, formatDate } from '../api.ts';
+import { api, formatDate, PROGRESS_LABELS, type Progress } from '../api.ts';
 import { Notice } from '../components.tsx';
+import { hrefFor, onLinkClick } from '../url.ts';
 
 /**
- * Settings → Reading devices (docs/plans/reading-device-sync.md, stage 1): connect to the sync
- * server the owner's e-reader and reading apps use, and see how many of its books are in the
- * library. Nothing changes in the library yet.
+ * Settings → Reading devices (docs/plans/reading-device-sync.md): connect to the sync server the
+ * owner's e-reader and reading apps use, see how many of its books are in the library (stage 1),
+ * and what the app moved forward from them, with Undo (stage 2).
  */
 export function ReaderDevicesSection() {
   const [s, setS] = useState<ReaderSummary | null>(null);
@@ -76,6 +78,7 @@ export function ReaderDevicesSection() {
           ) : (
             <p className="small">Not connected.</p>
           )}
+          {s.connected && <RecentChanges reloadKey={s.lastCheckAt} />}
           <LoginForm
             s={s}
             busy={busy}
@@ -165,9 +168,10 @@ function Connected({
         {s.checking
           ? 'Checking now…'
           : s.lastCheckAt
-            ? `Last checked ${formatDate(s.lastCheckAt)}. Checked again once a day while the app is open.`
+            ? `Last checked ${formatDate(s.lastCheckAt)}. Checked every 15 minutes while the app is open.`
             : 'Not checked yet.'}{' '}
-        For now this only counts: your progress in whatBooksNext isn’t changed.
+        A book moves forward on its own when a device is further on. It never moves back, and a
+        finished book waits for you.
       </p>
       <div className="row-actions wrap">
         <button type="button" disabled={busy || s.checking} onClick={onCheck}>
@@ -260,5 +264,70 @@ function LoginForm({
     </details>
   ) : (
     form
+  );
+}
+
+const label = (p: string) => PROGRESS_LABELS[p as Progress] ?? p;
+
+/** What the app moved forward on its own in the last 30 days, with Undo (stage 2). */
+function RecentChanges({ reloadKey }: { reloadKey: string | null }) {
+  const [changes, setChanges] = useState<ReaderChange[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .get<{ changes: ReaderChange[] }>('/api/reader-devices/changes')
+      .then((r) => setChanges(r.changes))
+      .catch((e: Error) => setError(e.message));
+  }, [reloadKey]);
+  const undo = async (id: string) => {
+    setError(null);
+    try {
+      const r = await api.post<{ changes: ReaderChange[] }>(
+        `/api/reader-devices/changes/${encodeURIComponent(id)}/undo`,
+      );
+      setChanges(r.changes);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  if (!changes) return null;
+  return (
+    <div className="reader-changes">
+      <h3>Moved forward from your devices</h3>
+      {changes.length === 0 ? (
+        <p className="small muted">Nothing in the last 30 days.</p>
+      ) : (
+        <ul className="plain-list">
+          {changes.map((c) => (
+            <li key={c.id}>
+              <a
+                href={hrefFor({ view: 'item', id: c.itemId })}
+                onClick={onLinkClick({ view: 'item', id: c.itemId })}
+              >
+                {c.title}
+              </a>
+              : {label(c.from)} → {label(c.to)}
+              <span className="small muted">
+                {' '}
+                ({c.device ?? 'a device'}
+                {c.percentage !== null ? `, ${Math.floor(c.percentage * 100)}%` : ''}
+                {c.readAt !== null
+                  ? `, ${formatDate(new Date(c.readAt * 1000).toISOString())}`
+                  : ''}
+                )
+              </span>{' '}
+              {c.undoneAt ? (
+                <span className="small muted">Undone.</span>
+              ) : c.canUndo ? (
+                <button type="button" className="link-button" onClick={() => void undo(c.id)}>
+                  Undo
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <Notice kind="error">{error}</Notice>}
+    </div>
   );
 }

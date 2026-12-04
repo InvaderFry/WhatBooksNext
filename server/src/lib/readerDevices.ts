@@ -1,10 +1,9 @@
 import {
   READER_SYNC_CHECK_MS,
   READER_SYNC_FIRST_CHECK_MS,
-  READER_SYNC_LIST_HOURS,
+  READER_SYNC_LIST_MINUTES,
 } from '../config.ts';
 import type { DB } from '../db/database.ts';
-import { readerFilenameMd5 } from '../scan/formats/hash.ts';
 import { getSecret, setSecret } from '../sources/index.ts';
 import {
   normaliseServerUrl,
@@ -16,11 +15,17 @@ import {
 } from '../sources/readerSync.ts';
 import { SourceError, type Fetcher } from '../sources/types.ts';
 import { HttpError, nowIso, parseJson } from '../util.ts';
+import {
+  applyReaderProgress,
+  documentsNeedingStart,
+  readerMatches,
+  saveStarts,
+} from './readerApply.ts';
 
 /**
- * Reading devices, stage 1 (docs/plans/reading-device-sync.md): connect to the owner's sync
- * server, download its list of books, and say how many of them are library books. Nothing in the
- * library or the owner's records changes in this stage.
+ * Reading devices (docs/plans/reading-device-sync.md): connect to the owner's sync server,
+ * download its list of books, say how many of them are library books (stage 1), and move those
+ * books forward from the devices' positions (stage 2, `readerApply.ts`).
  *
  * Where things live: the server's address and username in `settings` (they're not secret, and a
  * restored backup keeps them); the password's MD5 key in `secrets` only (never in backups,
@@ -64,50 +69,6 @@ const blankStatus: ReaderStatus = {
   lastError: null,
   shape: null,
 };
-
-/** How a server book belongs to a library book. */
-export type ReaderMatch =
-  { by: 'fingerprint' | 'filename'; itemId: string } | { by: 'ambiguous'; itemIds: string[] };
-
-/**
- * Which library book each server book is, worked out now from the files' fingerprints (never
- * stored, so merges and rescans can't leave it stale):
- *  - `fingerprint`: the server's id is a library file's partial MD5 (binary matching);
- *  - `filename`: it is the MD5 of a library file's name (a device set to filename matching);
- *  - `ambiguous`: it names files in more than one book, so it's none of them for now.
- * Audio and files left out of the library don't count.
- */
-export function readerMatches(db: DB): Map<string, ReaderMatch> {
-  const files = db
-    .prepare(
-      `SELECT f.name, f.reader_md5, x.item_id FROM files f JOIN item_files x ON x.file_id = f.id
-        WHERE f.excluded = 0 AND f.format != 'audio'`,
-    )
-    .all() as { name: string; reader_md5: string | null; item_id: string }[];
-  const byMd5 = new Map<string, Set<string>>();
-  const byName = new Map<string, Set<string>>();
-  const add = (m: Map<string, Set<string>>, k: string, item: string) => {
-    const s = m.get(k) ?? new Set<string>();
-    s.add(item);
-    m.set(k, s);
-  };
-  for (const f of files) {
-    if (f.reader_md5) add(byMd5, f.reader_md5, f.item_id);
-    add(byName, readerFilenameMd5(f.name), f.item_id);
-  }
-  const out = new Map<string, ReaderMatch>();
-  const docs = db.prepare('SELECT document FROM reader_documents').pluck().all() as string[];
-  for (const d of docs) {
-    const hit = byMd5.get(d) ?? byName.get(d);
-    if (!hit) continue;
-    const by = byMd5.has(d) ? 'fingerprint' : 'filename';
-    out.set(
-      d,
-      hit.size === 1 ? { by, itemId: [...hit][0]! } : { by: 'ambiguous', itemIds: [...hit] },
-    );
-  }
-  return out;
-}
 
 export interface ReaderSummary {
   connected: boolean;
@@ -213,7 +174,7 @@ export function saveReaderList(db: DB, books: ReaderDocument[], at = nowIso()): 
 
 /**
  * The connection and its checks. One check at a time; the app's own timer downloads the list
- * once a day, and the owner's Check now any time.
+ * every READER_SYNC_LIST_MINUTES while it runs, and the owner's Check now any time.
  */
 export class ReaderDevices {
   private readonly db: DB;
@@ -273,12 +234,30 @@ export class ReaderDevices {
     return this.check();
   }
 
-  /** Forgets the login and the downloaded list. Nothing of the owner's is touched. */
+  /**
+   * Forgets the login and the downloaded list. Nothing of the owner's is touched: progress moved
+   * forward stays, and so does the log behind Undo.
+   */
   disconnect(): ReaderSummary {
     this.db.prepare('DELETE FROM settings WHERE key IN (?, ?)').run(SETTINGS, STATUS);
     setSecret(this.db, KEY, null);
     this.db.prepare('DELETE FROM reader_documents').run();
+    this.db.prepare('DELETE FROM reader_item_activity').run();
     return this.summary();
+  }
+
+  /**
+   * Moves books forward from the stored list (no requests): after each check, and after each scan,
+   * since new fingerprints can match books already on the server. Off while not connected.
+   */
+  apply(): number {
+    if (this.demo || !this.login()) return 0;
+    try {
+      return applyReaderProgress(this.db);
+    } catch (e) {
+      console.error(`Reading devices: progress not applied: ${(e as Error).message}`);
+      return 0;
+    }
   }
 
   /** Downloads the server's list now (or joins the check already running). */
@@ -293,6 +272,15 @@ export class ReaderDevices {
         const { books, shape } = await this.sync.listBooks(login);
         saveReaderList(this.db, books, at);
         setSetting(this.db, STATUS, { lastCheckAt: at, lastOkAt: at, lastError: null, shape });
+        // Start dates for books about to get one: a nicety, never worth failing the check for.
+        const needStart = documentsNeedingStart(this.db);
+        if (needStart.length) {
+          try {
+            saveStarts(this.db, needStart, await this.sync.startsFor(login, needStart));
+          } catch (e) {
+            console.error(`Reading devices: start dates not available: ${(e as Error).message}`);
+          }
+        }
       } catch (e) {
         const msg =
           e instanceof SourceError && /\(401\b/.test(e.message)
@@ -301,6 +289,7 @@ export class ReaderDevices {
         // A failure keeps the last list: it's still the best we know.
         setSetting(this.db, STATUS, { ...prev, lastCheckAt: at, lastError: msg });
       }
+      this.apply();
     })()
       // Cleared before the summary is made, so the answer doesn't say it is still checking.
       .finally(() => {
@@ -310,17 +299,16 @@ export class ReaderDevices {
     return this.running;
   }
 
-  /** Whether the daily list is due (connected, and the last good one is old enough). */
+  /** Whether a check is due (connected, and the last one is old enough). */
   isDue(now = Date.now()): boolean {
     if (this.demo || !this.login()) return false;
     const s = getSetting<ReaderStatus>(this.db, STATUS, blankStatus);
-    // Counted from the last attempt, so a server that is down is tried once an hour, not again
-    // and again.
+    // Counted from the last attempt, so a server that is down isn't asked again and again.
     const last = Date.parse(s.lastCheckAt ?? '');
-    return !Number.isFinite(last) || now - last >= READER_SYNC_LIST_HOURS * 3_600_000;
+    return !Number.isFinite(last) || now - last >= READER_SYNC_LIST_MINUTES * 60_000;
   }
 
-  /** The app's daily check; tests call check() themselves. */
+  /** The app's regular checks while it runs; tests call check() themselves. */
   startTimers(): void {
     if (this.demo || this.closed) return;
     const tick = () => {

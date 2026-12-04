@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReaderSummary } from '../../../server/src/lib/readerDevices.ts';
+import type { ReaderChange } from '../../../server/src/lib/readerApply.ts';
 import { ReaderDevicesSection } from './ReaderDevices.tsx';
 
 /** Settings → Reading devices against a pretend server (reading devices plan, stage 1). */
@@ -48,6 +49,7 @@ const connected: ReaderSummary = {
 
 let state: ReaderSummary;
 let sent: { method: string; url: string; body: unknown }[];
+let changes: ReaderChange[];
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -55,6 +57,7 @@ const json = (status: number, body: unknown) =>
 beforeEach(() => {
   state = blank;
   sent = [];
+  changes = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -65,6 +68,15 @@ beforeEach(() => {
       state = connected;
     }
     if (url === '/api/settings/reader-devices' && method === 'DELETE') state = blank;
+    if (url === '/api/reader-devices/changes') return json(200, { changes });
+    if (url.endsWith('/undo') && method === 'POST') {
+      changes = changes.map((c) => ({
+        ...c,
+        undoneAt: '2026-12-04T11:00:00.000Z',
+        canUndo: false,
+      }));
+      return json(200, { changes });
+    }
     return json(200, state);
   });
 });
@@ -111,5 +123,30 @@ describe('Settings → Reading devices', () => {
     expect(
       await screen.findByText(/The last check didn’t work: The source answered 503/),
     ).toBeTruthy();
+  });
+
+  it('lists what moved forward on its own, and undoes one', async () => {
+    state = connected;
+    changes = [
+      {
+        id: 'c1',
+        itemId: 'i1',
+        title: 'The Lantern Orchard',
+        from: 'not_started',
+        to: 'halfway',
+        device: 'CrossPoint',
+        percentage: 0.52,
+        readAt: 1796313600,
+        appliedAt: '2026-12-04T10:00:00.000Z',
+        undoneAt: null,
+        canUndo: true,
+      },
+    ];
+    render(<ReaderDevicesSection />);
+    expect(await screen.findByText('The Lantern Orchard')).toBeTruthy();
+    expect(screen.getByText(/CrossPoint, 52%/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Undone.')).toBeTruthy();
+    expect(sent.some((r) => r.method === 'POST' && r.url.endsWith('/c1/undo'))).toBe(true);
   });
 });

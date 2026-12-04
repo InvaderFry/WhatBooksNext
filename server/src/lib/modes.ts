@@ -684,16 +684,24 @@ export const MOODS: { id: Mood; label: string; description: string }[] = [
  */
 export function stillReadingDue(all: RankItem[], today: string): RankItem[] {
   const cutoff = Date.parse(today) - STILL_READING_DAYS * 86_400_000;
+  // A position saved on a reading device counts as touching the book (reading devices plan).
+  const touched = (i: RankItem) =>
+    [i.user.progressAt, i.deviceReadAt ?? null]
+      .filter((x): x is string => x !== null)
+      .sort()
+      .at(-1) ?? null;
   return all
-    .filter(
-      (i) =>
+    .filter((i) => {
+      const t = touched(i);
+      return (
         !i.historyOnly &&
         IN_PROGRESS.includes(i.user.progress) &&
-        i.user.progressAt !== null &&
-        Date.parse(i.user.progressAt) < cutoff &&
-        !(i.user.stillReadingSnoozedUntil && i.user.stillReadingSnoozedUntil > today),
-    )
-    .sort((a, b) => a.user.progressAt!.localeCompare(b.user.progressAt!));
+        t !== null &&
+        Date.parse(t) < cutoff &&
+        !(i.user.stillReadingSnoozedUntil && i.user.stillReadingSnoozedUntil > today)
+      );
+    })
+    .sort((a, b) => touched(a)!.localeCompare(touched(b)!));
 }
 
 /** Read next (§13.10): the blend with the time control. */

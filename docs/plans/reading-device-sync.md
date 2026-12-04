@@ -69,7 +69,7 @@ owner's account** (counts and field names only), before anything relies on them.
 
 ## Applying progress (R2)
 
-A pure function in `server/src/lib/readerSync.ts` decides, from the book's current
+A pure function in `server/src/lib/readerProgress.ts` decides, from the book's current
 `user_item` row and the server's answer, what (if anything) changes. Tested on its own.
 
 - **Percentage to bucket.** Thresholds in `config.ts` with their reasons (and a row in PLAN.md
@@ -163,10 +163,11 @@ A card in Settings:
 One polite client in `server/src/sources/` (rate limit, cache, circuit breaker, as the other
 sources), with these numbers in `config.ts`:
 
-- **Changes feed** every 15 minutes while the app is running, and on Check now. The cursor is kept,
-  so a quiet check is one small request.
-- **Full list** once a day (and on the first connect), to catch merges and books the feed missed.
-- **Dates** (`stats/activity/books`) only for matched books whose position changed, 50 per request.
+- **Full list** every 15 minutes while the app is running, on connect and on Check now (built in
+  stage 2 instead of the changes feed: at this size the full list is one or two requests and
+  never misses anything).
+- **Dates** (`stats/activity/books`) only for matched books with no start date, once each, 50 per
+  request.
 - **Only GET requests.** A test checks the client can't send anything else (R4). The server's key
   could delete data, so this matters.
 
@@ -227,8 +228,30 @@ leans on owner-confirmed matches; that's decided from the numbers, not guessed n
 
 ### Stage 2: forward-only progress
 
-`lib/readerSync.ts` (pure, with sentence tests covering every rule above), the changes feed, start
-dates, "recently read" for Still reading?, the change log and Undo.
+The pure rules (with sentence tests covering every rule above), start dates, "recently read" for
+Still reading?, the change log and Undo.
+
+#### Built (2026-12-04)
+
+- **Rules:** `lib/readerProgress.ts` (pure): `bucketFor` (`READER_BUCKETS` in `config.ts`),
+  `decideProgress`, `readerStartDate`. 98% and above stops at Nearly done (the finish waits for
+  the owner, R3, and for the stage 3 page).
+- **Applying:** `lib/readerApply.ts`. `applyReaderProgress` runs after every check and every scan,
+  one transaction: the furthest position per library book (ties: the newest), positions in the
+  server's history only are skipped, a book matched to two library books is skipped. It also
+  rebuilds `reader_item_activity` (the newest position per book: derived, not backed up), which
+  the book page ("On your reading device…") and Still reading? read. `readerMatches` moved here.
+- **Start dates:** `stats/activity/books` is asked, 50 ids a request, only for matched books with
+  no start date in the app, once each (an id the server said nothing for is remembered as asked).
+  A failure there is logged and never fails the check.
+- **Log and Undo:** migration 027, `reader_applied` (backed up, a row in the restore regression).
+  Settings → Reading devices lists the last 30 days with **Undo**; it works while the book is as
+  the change left it (`updated_at` unchanged), else a plain 409. An undone position isn't applied
+  again; a further one is. Turn off keeps the progress already moved and the log.
+- **How often:** the full list every 15 minutes while the app runs (checked every 5), on connect
+  and on Check now. Not the changes feed: one list of a few hundred books is one or two requests,
+  and it can't miss anything, so the cursor isn't worth its state.
+- **Not checked on the owner's account yet:** R-A2 below.
 
 ### Stage 3: the "From your reader" page
 
@@ -246,6 +269,8 @@ CrossPoint Sync. Reading time from the server's stats. Highlights. Re-reads of f
   password, press **Test and save**, then run a scan with the E: drive plugged in. Tell me the
   numbers the card shows (books on the server, found in your library, not in your library). No
   titles needed.
-- **R-A2 (after Stage 3):** Read a little on the X4 and sync it, press **Check now**, and see the
-  book move forward. Confirm one finished book on the review page, then Undo it.
+- **R-A2 (after Stage 2):** Read a little on the X4 and sync it, press **Check now**, and see the
+  book move forward (Settings → Reading devices lists it; its page says where the device is). Undo
+  it, check again, and see it stay put.
+- **R-A2b (after Stage 3):** Confirm one finished book on the review page, then Undo it.
 - **R-A3:** The Windows checks with the other open ones in `docs/owner-checklist.md`.

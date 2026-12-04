@@ -568,11 +568,25 @@ export const READER_SYNC_PAGE = 500;
 export const READER_SYNC_MAX_PAGES = 100;
 
 /**
- * The full list is downloaded at most this often on its own (plus on connect and Check now).
- * Stage 1 changes nothing in the library, so once a day keeps Settings' counts current. Plan.
+ * The list is downloaded this often while the app runs (plus on connect and Check now), so a
+ * book read on the X4 moves forward within the quarter hour. One request for up to 500 books;
+ * the server's change feed isn't needed at this size (reading devices plan, stage 2).
  */
-export const READER_SYNC_LIST_HOURS = 24;
+export const READER_SYNC_LIST_MINUTES = 15;
 
 /** How often the app checks whether a list is due, while it runs; the first check after start. */
-export const READER_SYNC_CHECK_MS = 60 * 60 * 1000;
+export const READER_SYNC_CHECK_MS = 5 * 60 * 1000;
 export const READER_SYNC_FIRST_CHECK_MS = 2 * 60 * 1000;
+
+/**
+ * Reading devices, stage 2: where a device's percentage puts a book (owner decision R2, forward
+ * only). Below 1% the book was opened, not read. 98% and above, or marked finished on the server,
+ * waits for the owner (R3): until the review page exists it goes no further than Nearly done.
+ * Assumptions, to be tuned by the owner.
+ */
+export const READER_BUCKETS = {
+  sampled: 0.01,
+  into_it: 0.1,
+  halfway: 0.4,
+  nearly_done: 0.75,
+} as const;

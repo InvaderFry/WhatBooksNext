@@ -180,7 +180,13 @@ let dataDir: string;
 let made: ReturnType<typeof createApp>;
 let calls: { url: string; init: RequestInit }[];
 /** What the pretend server answers: its books, and whether it takes the login. */
-let server: { items: Record<string, unknown>[]; loginOk: boolean; down: boolean };
+let server: {
+  items: Record<string, unknown>[];
+  loginOk: boolean;
+  down: boolean;
+  /** Activity answers: start (Unix seconds) and whether it was typed, per server id. */
+  starts?: Record<string, { started_at: number; start_manual: boolean }>;
+};
 
 const fetcher: Fetcher = async (url, init) => {
   calls.push({ url, init });
@@ -192,6 +198,14 @@ const fetcher: Fetcher = async (url, init) => {
     return json({ code: 2001, message: 'Unauthorized' }, 401);
   if (url.endsWith('/users/auth')) return json({ authorized: 'OK' });
   if (url.includes('/api/v1/progress?')) return json({ items: server.items, next: null });
+  if (url.includes('/api/v1/stats/activity/books?')) {
+    const docs = (new URL(url).searchParams.get('documents') ?? '').split(',');
+    return json({
+      books: docs
+        .filter((d) => server.starts?.[d])
+        .map((d) => ({ document: d, ...server.starts![d], requested: [d] })),
+    });
+  }
   return json({ error: 'Not found' }, 404);
 };
 
@@ -200,6 +214,7 @@ const api = {
   post: (url: string, body: object = {}) =>
     request(made.app).post(url).set('Host', HOST).send(body),
   put: (url: string, body: object) => request(made.app).put(url).set('Host', HOST).send(body),
+  patch: (url: string, body: object) => request(made.app).patch(url).set('Host', HOST).send(body),
   delete: (url: string) => request(made.app).delete(url).set('Host', HOST).send({}),
 };
 
@@ -325,10 +340,10 @@ describe('Settings → Reading devices', () => {
       },
       fingerprints: { done: 3, of: 3 },
     });
-    // Stage 1 changes nothing of the owner's.
+    // The two matched books were 30% in on a device: stage 2 moves them to Into it.
     expect(
-      db.prepare("SELECT COUNT(*) FROM user_item WHERE progress != 'not_started'").pluck().get(),
-    ).toBe(0);
+      db.prepare("SELECT COUNT(*) FROM user_item WHERE progress = 'into_it'").pluck().get(),
+    ).toBe(2);
     expect((await api.get('/api/reader-devices')).body.counts.onServer).toBe(4);
   });
 
@@ -451,5 +466,188 @@ describe('the demo', () => {
     } finally {
       await demoApp.close();
     }
+  });
+});
+
+// ---- Stage 2: progress moves forward from the devices --------------------------------------
+
+const progressOf = (name: string) =>
+  db
+    .prepare(
+      `SELECT u.progress, u.progress_at, u.started_on, u.started_precision FROM files f
+         JOIN item_files x ON x.file_id = f.id LEFT JOIN user_item u ON u.item_id = x.item_id
+        WHERE f.name = ?`,
+    )
+    .get(name) as {
+    progress: string | null;
+    progress_at: string | null;
+    started_on: string | null;
+    started_precision: string | null;
+  };
+const itemOf = (name: string) =>
+  db
+    .prepare('SELECT x.item_id FROM item_files x JOIN files f ON f.id = x.file_id WHERE f.name = ?')
+    .pluck()
+    .get(name) as string;
+/** A Unix time some days ago. */
+const daysAgo = (n: number) => Math.floor(Date.now() / 1000) - n * 86_400;
+
+describe('stage 2: progress from reading devices', () => {
+  async function libraryWithOneBook() {
+    await scanLibrary({ 'The Lantern Orchard.epub': makeEpub({ title: 'The Lantern Orchard' }) });
+    return fingerprintOf('The Lantern Orchard.epub')!;
+  }
+
+  it('moves a book forward, dated when the device saved it, with its start date', async () => {
+    const doc = await libraryWithOneBook();
+    const started = daysAgo(10);
+    const readAt = daysAgo(1);
+    server.items = [book(doc, { percentage: 0.52, timestamp: readAt })];
+    server.starts = { [doc]: { started_at: started, start_manual: false } };
+    await connect();
+    const p = progressOf('The Lantern Orchard.epub');
+    expect(p.progress).toBe('halfway');
+    expect(p.progress_at).toBe(new Date(readAt * 1000).toISOString());
+    // Worked out from the first sync: approximate, never today's date as a stand-in.
+    expect(p.started_precision).toBe('approximate');
+    expect(p.started_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const changes = (await api.get('/api/reader-devices/changes')).body.changes;
+    expect(changes).toMatchObject([
+      { title: 'The Lantern Orchard', from: 'not_started', to: 'halfway', canUndo: true },
+    ]);
+    // The book page says where the device was.
+    const page = (await api.get(`/api/items/${itemOf('The Lantern Orchard.epub')}`)).body;
+    expect(page.readerPosition).toMatchObject({ percentage: 0.52, device: 'CrossPoint' });
+  });
+
+  it('takes a start date typed on the server as exact, and leaves an unknown one unknown', async () => {
+    await scanLibrary({
+      'The Lantern Orchard.epub': makeEpub({ title: 'The Lantern Orchard' }),
+      'Quiet Harbour.mobi': 30_000,
+    });
+    const typed = fingerprintOf('The Lantern Orchard.epub')!;
+    const unknown = fingerprintOf('Quiet Harbour.mobi')!;
+    server.items = [
+      book(typed, { percentage: 0.2, timestamp: daysAgo(1) }),
+      book(unknown, { percentage: 0.2, timestamp: daysAgo(1) }),
+    ];
+    server.starts = { [typed]: { started_at: daysAgo(5), start_manual: true } };
+    await connect();
+    expect(progressOf('The Lantern Orchard.epub').started_precision).toBe('exact');
+    expect(progressOf('Quiet Harbour.mobi')).toMatchObject({
+      progress: 'into_it',
+      started_on: null,
+    });
+    // The server said nothing for it: it isn't asked again on every check.
+    const asked = calls.filter((c) => c.url.includes('/stats/activity/')).length;
+    await api.post('/api/reader-devices/check');
+    expect(calls.filter((c) => c.url.includes('/stats/activity/')).length).toBe(asked);
+  });
+
+  it('never moves a book backward, nor out of Finished or Did not finish', async () => {
+    const doc = await libraryWithOneBook();
+    const id = itemOf('The Lantern Orchard.epub');
+    for (const progress of ['nearly_done', 'finished', 'dnf']) {
+      // The owner's edit, long before the device's position.
+      expect((await api.patch(`/api/items/${id}`, { progress })).status).toBe(200);
+      db.prepare('UPDATE user_item SET progress_at = ? WHERE item_id = ?').run(
+        new Date(daysAgo(30) * 1000).toISOString(),
+        id,
+      );
+      server.items = [book(doc, { percentage: 0.45, timestamp: daysAgo(1) })];
+      await connect();
+      expect(progressOf('The Lantern Orchard.epub').progress).toBe(progress);
+    }
+  });
+
+  it('stops at Nearly done when a device says 99%: the owner confirms finishes', async () => {
+    const doc = await libraryWithOneBook();
+    server.items = [book(doc, { percentage: 0.99, status: 'finished', timestamp: daysAgo(1) })];
+    await connect();
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('nearly_done');
+  });
+
+  it('leaves alone a book the owner set by hand after the device saved its place', async () => {
+    const doc = await libraryWithOneBook();
+    const id = itemOf('The Lantern Orchard.epub');
+    server.items = [book(doc, { percentage: 0.6, timestamp: daysAgo(3) })];
+    // Set by hand today, after the device's position of three days ago.
+    expect((await api.patch(`/api/items/${id}`, { progress: 'sampled' })).status).toBe(200);
+    await connect();
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('sampled');
+    // Reading on: a newer position moves it again.
+    server.items = [book(doc, { percentage: 0.6, timestamp: Math.floor(Date.now() / 1000) + 5 })];
+    await api.post('/api/reader-devices/check');
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('halfway');
+  });
+
+  it('ignores positions under 1%, books only in the server’s history, and unknown times', async () => {
+    const doc = await libraryWithOneBook();
+    server.items = [book(doc, { percentage: 0.005, timestamp: daysAgo(1) })];
+    await connect();
+    expect(progressOf('The Lantern Orchard.epub').progress ?? 'not_started').toBe('not_started');
+    server.items = [book(doc, { percentage: 0.5, timestamp: null })];
+    await api.post('/api/reader-devices/check');
+    expect(progressOf('The Lantern Orchard.epub').progress ?? 'not_started').toBe('not_started');
+    server.items = [book(doc, { percentage: null, history_only: true })];
+    await api.post('/api/reader-devices/check');
+    expect(progressOf('The Lantern Orchard.epub').progress ?? 'not_started').toBe('not_started');
+  });
+
+  it('undoes a change, doesn’t make it again, but follows a position further on', async () => {
+    const doc = await libraryWithOneBook();
+    server.items = [book(doc, { percentage: 0.2, timestamp: daysAgo(2) })];
+    await connect();
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('into_it');
+    const [change] = (await api.get('/api/reader-devices/changes')).body.changes;
+    const res = await api.post(`/api/reader-devices/changes/${change.id}/undo`);
+    expect(res.status).toBe(200);
+    expect(progressOf('The Lantern Orchard.epub')).toMatchObject({
+      progress: 'not_started',
+      started_on: null,
+    });
+    expect(res.body.changes[0]).toMatchObject({ undoneAt: expect.any(String), canUndo: false });
+    await api.post('/api/reader-devices/check');
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('not_started');
+    server.items = [book(doc, { percentage: 0.5, timestamp: daysAgo(1) })];
+    await api.post('/api/reader-devices/check');
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('halfway');
+  });
+
+  it('won’t undo a change once the book has been edited since', async () => {
+    const doc = await libraryWithOneBook();
+    server.items = [book(doc, { percentage: 0.2, timestamp: daysAgo(2) })];
+    await connect();
+    const [change] = (await api.get('/api/reader-devices/changes')).body.changes;
+    await api.patch(`/api/items/${itemOf('The Lantern Orchard.epub')}`, { rating: 8 });
+    expect((await api.get('/api/reader-devices/changes')).body.changes[0].canUndo).toBe(false);
+    const res = await api.post(`/api/reader-devices/changes/${change.id}/undo`);
+    expect(res.status).toBe(409);
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('into_it');
+  });
+
+  it('applies after a scan finds a book the server already had', async () => {
+    writeFiles(drive, { 'Quiet Harbour.mobi': 30_000 });
+    const doc = readerMd5(path.join(drive, 'Quiet Harbour.mobi'));
+    server.items = [book(doc, { percentage: 0.8, timestamp: daysAgo(1) })];
+    await connect(); // nothing in the library yet
+    expect(db.prepare('SELECT COUNT(*) FROM reader_applied').pluck().get()).toBe(0);
+    expect((await api.post('/api/folders', { path: drive })).status).toBe(200);
+    await api.post('/api/scan', {});
+    await made.scans.wait();
+    expect(progressOf('Quiet Harbour.mobi').progress).toBe('nearly_done');
+    // Still only GETs, ever.
+    for (const { init } of calls) expect(init.method).toBe('GET');
+  });
+
+  it('keeps the change log in backups, and Turn off keeps the progress it moved', async () => {
+    const doc = await libraryWithOneBook();
+    server.items = [book(doc, { percentage: 0.2, timestamp: daysAgo(2) })];
+    await connect();
+    const backup = (await api.get('/api/backup')).body;
+    expect(backup.tables.reader_applied).toHaveLength(1);
+    expect(backup.tables.reader_item_activity).toBeUndefined();
+    await api.delete('/api/settings/reader-devices');
+    expect(progressOf('The Lantern Orchard.epub').progress).toBe('into_it');
   });
 });

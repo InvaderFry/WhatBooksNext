@@ -172,6 +172,19 @@ export class ReaderSyncClient {
     }
   }
 
+  /** Start dates for up to 50 books a request (the server's limit). */
+  async startsFor(login: ReaderLogin, documents: string[]): Promise<Map<string, ReaderStart>> {
+    const out = new Map<string, ReaderStart>();
+    // Days are bucketed in the owner's time zone, as JavaScript's getTimezoneOffset gives it.
+    const tz = String(new Date().getTimezoneOffset());
+    for (let i = 0; i < documents.length; i += 50) {
+      const q = new URLSearchParams({ documents: documents.slice(i, i + 50).join(','), tz });
+      const got = parseActivity(await this.get(login, `/api/v1/stats/activity/books?${q}`));
+      for (const [k, v] of got) out.set(k, v);
+    }
+    return out;
+  }
+
   /** Every book on the account, page by page. */
   async listBooks(login: ReaderLogin): Promise<{ books: ReaderDocument[]; shape: ListShape }> {
     const books = new Map<string, ReaderDocument>();
@@ -211,4 +224,35 @@ export class ReaderSyncClient {
       },
     };
   }
+}
+
+/** A book's start as the server's activity says it: when, and whether the owner typed it there. */
+export interface ReaderStart {
+  startedAt: number | null;
+  manual: boolean;
+}
+
+/**
+ * `GET /api/v1/stats/activity/books?documents=…`: each book's `started_at` and `start_manual`,
+ * keyed by every id the request named (`requested`) and by the book's own id. Anything unexpected
+ * is simply no answer: a start date is a nicety, never worth failing a check for.
+ */
+export function parseActivity(payload: unknown): Map<string, ReaderStart> {
+  const out = new Map<string, ReaderStart>();
+  const books = (payload as { books?: unknown } | null)?.books;
+  if (!Array.isArray(books)) return out;
+  for (const raw of books) {
+    if (!raw || typeof raw !== 'object') continue;
+    const b = raw as Record<string, unknown>;
+    const start: ReaderStart = {
+      startedAt: seconds(b.started_at),
+      manual: b.start_manual === true,
+    };
+    const ids = [
+      ...(typeof b.document === 'string' ? [b.document] : []),
+      ...(Array.isArray(b.requested) ? b.requested.filter((x) => typeof x === 'string') : []),
+    ] as string[];
+    for (const id of ids) if (DOCUMENT_ID.test(id)) out.set(id.toLowerCase(), start);
+  }
+  return out;
 }
