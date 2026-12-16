@@ -703,7 +703,7 @@ export function createApp(ctx: AppContext) {
   );
   app.get(
     '/api/health',
-    route(() => libraryHealth(db)),
+    route(() => ({ ok: true, version: appVersion().version, ...libraryHealth(db) })),
   );
 
   app.patch(
