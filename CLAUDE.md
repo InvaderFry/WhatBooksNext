@@ -4,6 +4,19 @@ Read **`PLAN.md`** first. It is the spec: what to build, in what order, and the 
 owner has already made. Don't reopen those decisions. Then read the latest
 **`docs/milestones/M*.md`** for where things stand.
 
+## Project
+
+whatBooksNext: a local web app (Node server + React web UI, SQLite) that helps the owner choose what
+to read next from the ebooks, comics and audiobooks they already own. Windows is the supported
+platform. Node >= 24, npm workspaces (`server`, `web`). The details are in the sections below.
+
+- Install: `npm ci`
+- Run: `npm start` (demo library: `npm run demo`)
+- Test: `npm test`
+- Typecheck: `npm run typecheck`
+- Lint: `npm run lint` (and `npm run format:check`)
+- Build: `npm run build`
+
 ## Where things stand
 
 - **M0–M3** are done and checked on the owner's PC (M3: first real recommendations; Hardcover
@@ -160,3 +173,51 @@ The owner runs Windows 11, with one external USB drive (`E:\My Books and Comics`
 on the PC. They read on an iPhone and iPad. They aren't a programmer: give steps that need no
 command line wherever possible (see `INSTALL.md`). They asked to be told plainly whenever they
 need to do something.
+
+## Workflow
+
+This repo uses a builder/reviewer loop. Claude builds; Codex reviews on GitHub.
+
+### State lives in the repo
+
+- `PLAN.md` is the source of truth. Phases are checked off as they merge.
+- `PROGRESS.md` is a short log: what shipped, what's next, open questions.
+  Update it in every PR so a fresh session can pick up with no extra context.
+- Start every session by reading `PLAN.md` and `PROGRESS.md`.
+
+### GitHub access in cloud sessions
+
+GraphQL is blocked through the cloud GitHub proxy, so `gh pr ...` and
+`gh issue ...` fail. Use the built-in GitHub tools or REST via `gh api`:
+
+- Comment on a PR: `gh api repos/{owner}/{repo}/issues/{n}/comments -f body='...'`
+- CI status: `gh api repos/{owner}/{repo}/commits/{sha}/check-runs`
+- Merge: `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash`
+
+### Shipping
+
+When a phase (or a sensible chunk of features) is done, use the `ship-phase` skill.
+
+### Handling review comments (Codex or human)
+
+- Codex on GitHub raises only P0/P1 issues. Treat every Codex finding as
+  must-address: fix it, or reply in the thread explaining why it's wrong.
+- Push back when a finding is incorrect, out of scope, or over-engineered for a
+  small personal app. Give the reason in one or two sentences. Don't change code
+  just to make a comment go away.
+- Fix all findings from one review in a single push.
+- Cap: two review rounds per PR. If anything is still open after round two,
+  stop and summarise it for the owner instead of looping.
+
+### Merging
+
+Merge only when the latest Codex review has no open findings and every CI check
+on the head commit passed (Ubuntu and Windows). Never merge with failing or
+pending CI. Never push directly to `main`.
+
+### Windows
+
+The owner runs this app on Windows. The cloud is Linux, so rely on the Windows
+CI job for Windows behaviour (paths, file locks, `.bat`/`.ps1` scripts). If
+something can only be checked by hand on Windows, list it under
+"Needs manual check on Windows" in the PR description.
