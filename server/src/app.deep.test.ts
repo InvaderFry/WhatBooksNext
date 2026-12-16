@@ -238,4 +238,13 @@ describe('backups', () => {
     expect(db.prepare('SELECT COUNT(*) FROM files').pluck().get()).toBe(1);
     expect(db.prepare('SELECT COUNT(*) FROM file_user').pluck().get()).toBe(0);
   });
+
+  it('says it is up and which version runs on /api/health', async () => {
+    const h = (await api.get('/api/health')).body;
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'package.json'), 'utf8'),
+    );
+    expect(h.ok).toBe(true);
+    expect(h.version).toBe(pkg.version);
+  });
 });
